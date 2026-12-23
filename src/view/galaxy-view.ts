@@ -8,6 +8,7 @@ import { TPY, YEAR0, type Ev, type State, type WorkType } from '../sim/types';
 import { CORNERS, makeCells, type Cells } from './cells';
 import { Core, type Overlay } from './core';
 import { Letters, displayFont } from './lettering';
+import { Life } from './life';
 import { DEEP, GROUND, INKDARK, PAPER, rgb, SIGNAL, STAR_TINT, WAR } from './palette';
 
 export type { Overlay };
@@ -25,6 +26,7 @@ export interface Shown {
   state: State;
   overlay: Overlay;
   civ: number;
+  faith: number;
   star: number;
   playing: boolean;
   nameOf: (civ: number) => string;
@@ -115,6 +117,9 @@ export class GalaxyView {
   private readonly controls: OrbitControls;
   private cells!: Cells;
   private core: Core | null = null;
+  private life: Life | null = null;
+  private lifeTime = -9;
+  private lifeKey = '';
   private stars: THREE.Mesh | null = null;
   private lanes: THREE.LineSegments | null = null;
   private inner: THREE.LineSegments | null = null;
@@ -211,6 +216,13 @@ export class GalaxyView {
     this.cells = makeCells(g);
     this.core = new Core(this.cells, g.stars);
     this.scene.add(this.core.mesh);
+    if (this.life) {
+      this.scene.remove(this.life.group);
+      this.life.dispose();
+    }
+    this.life = new Life(g, this.cells, t.world.seed);
+    this.lifeKey = '';
+    this.scene.add(this.life.group);
     this.paintKey = '';
     this.nameTick = -99;
     this.worksKey = '';
@@ -378,8 +390,16 @@ export class GalaxyView {
       this.paintWorks(o.state);
       this.stir();
     }
-    if (!prev || prev.star !== o.star || prev.civ !== o.civ) {
+    if (!prev || prev.star !== o.star || prev.civ !== o.civ || prev.faith !== o.faith) {
       this.paintStars(o);
+      this.stir();
+    }
+    // Towns and routes change slowly, so while time runs a few looks a second are plenty.
+    const alive = `${t.id}|${o.tick}`;
+    if (alive !== this.lifeKey && (!o.playing || this.time - this.lifeTime > 0.3)) {
+      this.lifeKey = alive;
+      this.lifeTime = this.time;
+      this.life!.update(o.state);
       this.stir();
     }
     const az = this.controls.getAzimuthalAngle();
@@ -864,7 +884,7 @@ export class GalaxyView {
     u.uScale!.value = this.scale;
     u.uTime!.value = this.time;
     u.uPulse!.value = this.still ? 0 : 1;
-    u.uFocus!.value = o.overlay === 'faith' ? -1 : o.civ;
+    u.uFocus!.value = o.overlay === 'faith' ? o.faith : o.civ;
     const wantGhost = this.threadIds.length ? 1 : 0;
     if (Math.abs(wantGhost - this.ghost) > 0.005) {
       this.ghost += (wantGhost - this.ghost) * Math.min(1, ms / 180);
@@ -889,6 +909,9 @@ export class GalaxyView {
         m.visible = flat > 0.02;
       }
     this.drawPole(o, polar, az);
+    this.life!.frame(this.time, px, this.camera.quaternion, Math.max(this.ghost, o.overlay === 'faith' ? 1 : 0));
+    // Close up, ships keep moving even while history stands still.
+    if (!this.still && this.ghost < 0.5 && this.life!.moves(px)) this.stir(120);
     this.updateThread();
     this.drawStarNames(o, px);
     this.renderer.render(this.scene, this.camera);
@@ -957,9 +980,11 @@ export class GalaxyView {
     const st = this.world!.galaxy.stars;
     const level = this.ghost > 0.5 || o.overlay === 'faith' ? 0 : px < 0.125 ? 2 : px < 0.2 ? 1 : 0;
     const polar = this.controls.getPolarAngle();
+    const az = this.controls.getAzimuthalAngle();
     const put = (i: number, cap: boolean) => {
       const s = st[i]!;
-      const p = this.project(new THREE.Vector3(s.x, 0.1, s.z + 0));
+      // Below the town, on the viewer's side.
+      const p = this.project(new THREE.Vector3(s.x + Math.sin(az) * 3.1, 0.1, s.z + Math.cos(az) * 3.1));
       if (!p || p.x < -40 || p.x > this.w + 40 || p.y < 0 || p.y > this.h) return;
       let d = this.starLabels[used];
       if (!d) {
@@ -974,7 +999,7 @@ export class GalaxyView {
       const text = o.state.name[i] || s.code;
       if (d.textContent !== text) d.textContent = text;
       d.style.display = '';
-      d.style.transform = `translate(${p.x.toFixed(1)}px,${(p.y + 3 + (cap ? Math.max(5.5, 2.5 / px) * 0.92 : Math.max(1.3, 0.8 / px) * 0.6)).toFixed(1)}px) translate(-50%,0)`;
+      d.style.transform = `translate(${p.x.toFixed(1)}px,${(p.y - 4).toFixed(1)}px) translate(-50%,0)`;
     };
     if (polar < 1.15 && level) {
       const caps = new Set(o.state.live.map((c) => o.state.civs[c]!.capital));

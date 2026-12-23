@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { ACTS, TPY, yearOf, type ActType, type Ev } from '../sim/types';
 import { inkOf, WAR } from '../view/palette';
 import { Bar, CivLink, Fact, inkFill, inkText, Rich, Swatch } from './bits';
+import { Emblem, People, Reigns, War, Worlds } from './Lore';
 import { jump, Row } from './Panel';
 import { active, choose, intervene, L, playing, slow, sourceOf, state, tracing } from './store';
 import { theView } from './Stage';
@@ -44,6 +45,7 @@ export function EventCard({ id }: { id: number }): JSX.Element | null {
       ) : (
         e.kind !== 'act' && <p class="hint">{u.noCause}</p>
       )}
+      <War e={e} />
       <section>
         <h3>{u.ledTo}</h3>
         {main.length ? main.map((x) => <Row key={x.id} e={x} />) : <p class="hint">{u.nothingYet}</p>}
@@ -70,7 +72,6 @@ export function CivCard({ id }: { id: number }): JSX.Element | null {
     const e = t.log[i]!;
     if (e.imp >= 2 && e.civs.includes(id)) mine.push(e);
   }
-  const rulers = t.log.filter((e) => e.kind === 'ruler' && e.civs[0] === id && e.t <= at);
   const foes = new Set<number>();
   for (const w of s.wars) {
     if (w.sa.includes(id)) w.sb.forEach((x) => foes.add(x));
@@ -80,7 +81,8 @@ export function CivCard({ id }: { id: number }): JSX.Element | null {
   const shown = rels.length > 6 ? [...rels.slice(0, 3), ...rels.slice(-3)] : rels;
   return (
     <article class="civ-card" style={{ '--ink': inkFill(c) }}>
-      <header class="flag">
+      <header class="flag with-emblem">
+        <Emblem civ={here ? c : last} size={74} />
         <h2>{l.full(here ? c : last)}</h2>
         <p>
           {last.died >= 0 && last.died <= at ? `${yearOf(last.born)} – ${yearOf(last.died)}` : `${u.founded}: ${yearOf(last.born)}`}
@@ -98,7 +100,7 @@ export function CivCard({ id }: { id: number }): JSX.Element | null {
             <Fact name={u.tech}>{c.tech.toLocaleString(l.locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</Fact>
             <Fact name={u.capital}><button type="button" class="as-text" onClick={() => choose({ k: 'sys', id: c.capital })}>{s.name[c.capital]}</button></Fact>
             <Fact name={u.ruler}>{c.ruler.name}, {l.trait(c.ruler.trait)}</Fact>
-            <Fact name={u.faith}>{c.faith >= 0 ? l.faith(s.faiths[c.faith]!.name) : u.none}</Fact>
+            <Fact name={u.faith}>{c.faith >= 0 ? <FaithLink id={c.faith} /> : u.none}</Fact>
           </dl>
           <div class="meters">
             <label><span>{u.stability}</span><Bar value={c.stab / 100} label={u.stability} color={c.stab < 30 ? WAR : undefined} /></label>
@@ -110,6 +112,7 @@ export function CivCard({ id }: { id: number }): JSX.Element | null {
             <dt>{u.allies}</dt>
             <dd>{c.allies.length ? c.allies.map((x) => <CivLink key={x} id={x} />) : u.noAllies}</dd>
           </dl>
+          <People id={id} />
           <Interventions civ={id} sys={-1} types={['golden', 'tech', 'peace', 'feud', 'revolt', 'death']} />
           {shown.length > 0 && (
             <section>
@@ -132,22 +135,13 @@ export function CivCard({ id }: { id: number }): JSX.Element | null {
         <h3>{u.chronicle}</h3>
         {mine.map((e) => <Row key={e.id} e={e} />)}
       </section>
-      {rulers.length > 0 && (
-        <section>
-          <h3>{u.rulers}</h3>
-          <ol class="rulers">
-            {rulers.slice(-16).reverse().map((e, i, a) => (
-              <li key={e.id}>
-                <span class="when">{yearOf(e.t)}</span>
-                <b>{e.p.name}</b> <span>{l.trait(e.p.trait as never)}</span>
-                {i === 0 && here ? null : <em>{l.years(Math.max(1, Math.round(((i === 0 ? last.died : a[i - 1]!.t) - e.t) / TPY)))}</em>}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      {!blight && <Reigns id={id} />}
     </article>
   );
+}
+
+function FaithLink({ id }: { id: number }): JSX.Element {
+  return <button type="button" class="as-text" onClick={() => choose({ k: 'faith', id })}>{L.value.faith(active.value.now.faiths[id]!.name)}</button>;
 }
 
 /** Its share of all power, from its founding to now. */
@@ -201,7 +195,7 @@ export function StarCard({ id }: { id: number }): JSX.Element {
         {settled && core >= 0 && core !== own && <Fact name={u.feelsLike}><CivLink id={core} /></Fact>}
         {s.occ[id]! >= 0 && <Fact name={u.heldBy}><CivLink id={s.occ[id]!} /></Fact>}
         {settled && <Fact name={u.people}>{l.people(s.pop[id]!)}</Fact>}
-        {settled && s.faith[id]! >= 0 && <Fact name={u.faith}>{l.faith(s.faiths[s.faith[id]!]!.name)}</Fact>}
+        {settled && s.faith[id]! >= 0 && <Fact name={u.faith}><FaithLink id={s.faith[id]!} /></Fact>}
       </dl>
       <div class="meters">
         <label><span>{u.habitability}</span><Bar value={g.hab} label={u.habitability} /></label>
@@ -217,6 +211,7 @@ export function StarCard({ id }: { id: number }): JSX.Element {
           {s.ruin[id]! > 0.25 && <li>{u.ruined}</li>}
         </ul>
       )}
+      <Worlds id={id} />
       <Interventions civ={-1} sys={id} types={['nova', 'seed', 'awaken', 'blight']} />
       {runs.length > 0 && (
         <section>

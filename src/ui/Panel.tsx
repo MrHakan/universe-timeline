@@ -5,8 +5,9 @@ import { makeBands, trace } from '../chart/bands';
 import type { Timeline } from '../sim/timeline';
 import { TPY, yearOf, type EraType, type Ev } from '../sim/types';
 import { inkOf, INKDARK } from '../view/palette';
-import { CivLink, Icon, inkFill, plain, Rich, Swatch } from './bits';
+import { CivLink, Icon, inkFill, plain, Rich } from './bits';
 import { CivCard, EventCard, StarCard } from './Cards';
+import { Emblem, FaithCard } from './Lore';
 import {
   active, back, choose, chosen, current, drop, go, grown, L, least, lines, link, modal, nameOfLine, openFile, playing, remember, save, say, seek, setLang, slow, sourceOf, state, tab, tick, type Tab,
 } from './store';
@@ -55,7 +56,7 @@ export function Panel(): JSX.Element {
         </div>
       )}
       <div class={`scroll ${c ? 'card' : tab.value}`} ref={body} key={key}>
-        {c?.k === 'civ' ? <CivCard id={c.id} /> : c?.k === 'sys' ? <StarCard id={c.id} /> : c?.k === 'ev' ? <EventCard id={c.id} /> : tab.value === 'chronicle' ? <Chronicle /> : tab.value === 'powers' ? <Powers /> : <Timelines />}
+        {c?.k === 'civ' ? <CivCard id={c.id} /> : c?.k === 'sys' ? <StarCard id={c.id} /> : c?.k === 'ev' ? <EventCard id={c.id} /> : c?.k === 'faith' ? <FaithCard id={c.id} /> : tab.value === 'chronicle' ? <Chronicle /> : tab.value === 'powers' ? <Powers /> : <Timelines />}
       </div>
     </aside>
   );
@@ -159,7 +160,7 @@ function Powers(): JSX.Element {
     <div class="powers">
       {s.blight && (
         <button type="button" class="power blight" onClick={() => choose({ k: 'civ', id: s.blight!.id })}>
-          <Swatch civ={s.civs[s.blight.id]} />
+          <Emblem civ={s.civs[s.blight.id]!} size={34} />
           <b>{l.root(s.civs[s.blight.id]!)}</b>
           <span class="num">{l.systems(s.blight.size)}</span>
         </button>
@@ -169,7 +170,7 @@ function Powers(): JSX.Element {
         const d = was === undefined ? 0 : c.share - was;
         return (
           <button type="button" class="power" key={c.id} onClick={() => choose({ k: 'civ', id: c.id })}>
-            <Swatch civ={c} />
+            <Emblem civ={c} size={34} />
             <b>{l.full(c)}</b>
             <span class="num">
               {`${(c.share * 100).toFixed(0)}%`}

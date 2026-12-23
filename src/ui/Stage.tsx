@@ -7,7 +7,7 @@ import { GalaxyView, type Pick } from '../view/galaxy-view';
 import { forgetMeasures } from '../view/lettering';
 import { Rich, Swatch } from './bits';
 import {
-  active, caption, choose, chosen, clear, current, focus, follow, L, modal, noGl, opening, overlay, playing, remember, seek, slow, sourceOf, speed, SPEEDS, state, still, tick, tracing, view, year,
+  active, caption, choose, chosen, clear, current, focus, focusFaith, follow, L, modal, noGl, opening, overlay, playing, remember, seek, slow, sourceOf, speed, SPEEDS, state, still, tick, tracing, view, year,
 } from './store';
 
 /** The one 3D view and the one strip. They live as long as the page, outside the component tree's updates. */
@@ -69,7 +69,11 @@ export function Stage(): JSX.Element {
             seek(p.tick);
             if (o >= 0) choose({ k: 'civ', id: o });
             remember();
-          } else if (o >= 0 && !galaxy!.near) choose({ k: 'civ', id: o });
+          } else if (o >= 0 && !galaxy!.near) {
+            const f = s.faith[p.star]!;
+            if (overlay.value === 'faith' && f >= 0) choose({ k: 'faith', id: f });
+            else choose({ k: 'civ', id: o });
+          }
           else choose({ k: 'sys', id: p.star });
         },
         hover(p) {
@@ -164,10 +168,11 @@ function Tip({ at }: { at: Pick | null }): JSX.Element | null {
   const c = o >= 0 ? t.now.civs[o] : undefined;
   const name = s.name[at.star] || t.world.galaxy.stars[at.star]!.code;
   const past = at.tick < slow.value - 2;
+  const f = overlay.value === 'faith' ? s.faith[at.star]! : -1;
   return (
     <div class="tip" style={{ transform: `translate(${at.x}px,${at.y}px)` }} aria-hidden="true">
-      {c && <Swatch civ={c} />}
-      <b>{c ? L.value.root(c) : L.value.ui.unclaimed}</b>
+      {c && f < 0 && <Swatch civ={c} />}
+      <b>{f >= 0 ? L.value.faith(t.now.faiths[f]!.name) : c ? L.value.root(c) : L.value.ui.unclaimed}</b>
       <span>{past ? `${name}, ${yearOf(at.tick)}` : name}</span>
     </div>
   );
@@ -256,7 +261,7 @@ const run = (): (() => void) => {
     const l = L.peek();
     if (galaxy) {
       galaxy.load(t);
-      galaxy.show({ timeline: t, tick: at, state: t.stateAt(at), overlay: overlay.peek(), civ: focus.peek(), star: current.peek()?.k === 'sys' ? current.peek()!.id : -1, playing: playing.peek() || opening.peek(), nameOf: nameOf(l) });
+      galaxy.show({ timeline: t, tick: at, state: t.stateAt(at), overlay: overlay.peek(), civ: focus.peek(), faith: focusFaith.peek(), star: current.peek()?.k === 'sys' ? current.peek()!.id : -1, playing: playing.peek() || opening.peek(), nameOf: nameOf(l) });
       galaxy.frame(ms);
     }
     if (strip && now - stripAt > (opening.peek() ? 50 : 90)) {

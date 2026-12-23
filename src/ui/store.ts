@@ -7,7 +7,7 @@ import type { Source } from '../text/piece';
 import { tr } from '../text/tr';
 import type { Overlay, ViewName } from '../view/galaxy-view';
 
-export type Chosen = { k: 'civ'; id: number } | { k: 'sys'; id: number } | { k: 'ev'; id: number };
+export type Chosen = { k: 'civ'; id: number } | { k: 'sys'; id: number } | { k: 'ev'; id: number } | { k: 'faith'; id: number };
 export type Tab = 'chronicle' | 'powers' | 'timelines';
 export type Modal = 'new' | 'help' | 'poster' | null;
 
@@ -85,7 +85,7 @@ const sources = new WeakMap<Timeline, Source>();
 export const sourceOf = (t: Timeline): Source => {
   let s = sources.get(t);
   if (!s) {
-    s = { civ: (i) => t.now.civs[i]!, star: (i) => t.now.name[i] || t.world.galaxy.stars[i]!.code, log: t.log };
+    s = { civ: (i) => t.now.civs[i]!, star: (i) => t.now.name[i] || t.world.galaxy.stars[i]!.code, faith: (n) => t.now.faiths.findIndex((f) => f.name === n), log: t.log };
     sources.set(t, s);
   }
   return s;
@@ -121,6 +121,10 @@ export const seek = (t: number): void => {
 export const focus = computed(() => {
   const c = current.value;
   return c?.k === 'civ' ? c.id : -1;
+});
+export const focusFaith = computed(() => {
+  const c = current.value;
+  return c?.k === 'faith' ? c.id : -1;
 });
 
 // ------------------------------------------------------------------ timelines

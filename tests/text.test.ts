@@ -31,7 +31,7 @@ describe('every event can be told', () => {
     for (const temper of ['balanced', 'chaos'] as const) {
       const t = new Timeline({ settings: { ...DEFAULTS, seed: 'words', temper }, acts: [] });
       t.advance(3200);
-      const src = { civ: (i: number) => t.now.civs[i]!, star: (i: number) => t.now.name[i] || t.world.galaxy.stars[i]!.code, log: t.log };
+      const src = { civ: (i: number) => t.now.civs[i]!, star: (i: number) => t.now.name[i] || t.world.galaxy.stars[i]!.code, faith: (n: string) => t.now.faiths.findIndex((f) => f.name === n), log: t.log };
       for (const e of t.log)
         for (const l of [en, tr]) {
           const x = l.event(e, src);

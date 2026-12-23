@@ -31,7 +31,7 @@ export function Rich({ text, live = false }: { text: Text; live?: boolean }): JS
         const style = p.k === 'civ' ? { color: inkText(civs[p.id]) } : undefined;
         if (!live) return <b key={i} class={`n-${p.k}`} style={style}>{p.text}</b>;
         return (
-          <button key={i} type="button" class={`n-${p.k} as-text`} style={style} onClick={() => p.k !== 'faith' && choose({ k: p.k, id: p.id })}>
+          <button key={i} type="button" class={`n-${p.k} as-text`} style={style} onClick={() => p.id >= 0 && choose({ k: p.k, id: p.id })}>
             {p.text}
           </button>
         );

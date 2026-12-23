@@ -29,6 +29,10 @@ English and Türkçe. Runs entirely in the browser: no account, no server.
 
 **Share it.** A history is a seed plus a list of what you did to it, so a link holds all of it. Whoever opens the link sees the same galaxy, down to the last ruler.
 
+**Come closer.** Towns rise with the wealth of a world, freighters run between trading partners, fleets face each other along a front, and every capital flies its flag. Each civilization has a people with its own habits, each star its planets, each ruler a record and sometimes a name earned by it, each war a course you can follow year by year, and each faith something it teaches.
+
+![Towns, flags and the planets of a star](docs/closer.webp)
+
 There are also views for faith, wealth and unrest, a chronicle you can filter and copy as text, dossiers for every civilization and star, a camera that follows events, and saving to a file.
 
 ### Keys
@@ -47,6 +51,7 @@ There are also views for faith, wealth and unrest, a chronicle you can filter an
 - **People remember.** A conquered world keeps feeling that it belongs to its old state for decades. If that state is gone, it may return under the same name.
 - **Everything has a cause.** Wars, collapses, golden ages and faiths carry links to the events that brought them about.
 - **The dice do not depend on order.** Each chance is a function of the seed, the moment and who it concerns, not of a shared sequence. Changing one thing does not reshuffle the luck of everything else, so when two timelines differ, they differ because of causes.
+- **Details never change the story.** Planets, peoples, flags and reigns are worked out from the recorded history and feed nothing back. A test pins the published histories, so shared links keep telling the same story.
 - **It is exact.** The simulation uses only arithmetic that every browser rounds the same way, so a seed always gives the same history. Any past moment can be rebuilt in about a millisecond.
 
 Version 2 replaced the simulation, so a seed from version 1 now tells a different story. Files saved by version 1 can still be opened: the galaxy is rebuilt from their seed and settings.
@@ -83,6 +88,7 @@ GitHub Actions runs all of it before each deployment to Pages.
 | Path | Purpose |
 | --- | --- |
 | `src/sim/` | Galaxy, names, the simulation (`engine.ts`), and recorded timelines with rewinding and branching (`timeline.ts`) |
+| `src/lore/` | Details read from a finished history: flags, peoples, planets, reigns, wars |
 | `src/text/` | Events, eras and interface in English and Turkish |
 | `src/view/` | The 3D body, the map, printed names, camera and the thread of causes |
 | `src/chart/` | The power strip and the wall chart |

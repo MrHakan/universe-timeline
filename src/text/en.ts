@@ -1,4 +1,5 @@
 import type { ActType, BlightType, Civ, EraType, Ev, Gov, Trait, WorkType } from '../sim/types';
+import { loreEn } from './lore';
 import { t, trim, type Piece, type Source, type Text, type Told } from './piece';
 import type { Tongue } from './tongue';
 
@@ -51,6 +52,7 @@ const tell = (e: Ev, src: Source): Told => {
   const C: Piece = e.civs[2] !== undefined ? civ(src.civ(e.civs[2])) : '';
   const full = (k: number): Piece => ({ k: 'civ', id: e.civs[k]!, text: `the ${formed(src.civ(e.civs[k]!).root, e.forms[k]!)}` });
   const S: Piece = e.sys >= 0 ? { k: 'sys', id: e.sys, text: src.star(e.sys) } : 'deep space';
+  const way = (x: string | number | undefined): Piece => ({ k: 'faith', id: src.faith(String(x)), text: `Way of ${x}` });
   const byYou = e.because.some((b) => src.log[b]?.kind === 'act');
   switch (e.kind) {
     case 'arise': {
@@ -166,11 +168,11 @@ const tell = (e: Ev, src: Source): Told => {
     case 'workLost':
       return { title: t`The ${WORK[p.type as WorkType]} at ${S} is lost`, body: t`It had stood for ${some(Math.max(1, Number(p.age)), 'year')}.` };
     case 'prophet':
-      return { title: t`A prophet is heard on ${S}`, body: t`People begin to follow the Way of ${String(p.faith)}.` };
+      return { title: t`A prophet is heard on ${S}`, body: t`People begin to follow the ${way(p.faith)}.` };
     case 'adopt':
-      return { title: t`${A} adopts the Way of ${String(p.faith)}`, body: p.old ? t`The Way of ${String(p.old)} loses its place at court.` : t`Most of its people already had.` };
+      return { title: t`${A} adopts the ${way(p.faith)}`, body: p.old ? t`The ${way(p.old)} loses its place at court.` : t`Most of its people already had.` };
     case 'schism':
-      return { title: t`The Way of ${String(p.old)} splits`, body: t`On ${S}, ${String(p.faith)} teaches that the others have forgotten what it means.` };
+      return { title: t`The ${way(p.old)} splits`, body: t`On ${S}, ${String(p.faith)} teaches that the others have forgotten what it means.` };
     case 'plague':
       return { title: t`The ${String(p.name)} plague breaks out on ${S}`, body: t`Every freighter that leaves carries it further.` };
     case 'plagueEnd':
@@ -264,6 +266,7 @@ export const en: Tongue = {
   years: (n) => some(n, 'year'),
   systems: (n) => some(n, 'system'),
   people: (b) => (b < 1 ? `${Math.round(b * 1000)} million` : `${b.toLocaleString('en-GB', { maximumFractionDigits: b < 10 ? 1 : 0 })} billion`),
+  lore: loreEn,
   // The interface itself
   ui: {
     title: 'Universe Timeline',

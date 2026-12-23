@@ -28,6 +28,8 @@ export interface Source {
   civ(id: number): Civ;
   /** Current name of a star, or its catalogue number. */
   star(i: number): string;
+  /** Which faith goes by this name, or -1. */
+  faith(name: string): number;
   log: Ev[];
 }
 

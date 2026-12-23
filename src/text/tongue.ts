@@ -1,5 +1,6 @@
 import type { ActType, Civ, EraType, Ev, Trait, WorkType } from '../sim/types';
 import type { Temper } from '../sim/galaxy';
+import type { Lore } from './lore';
 import type { Source, Told } from './piece';
 
 type Pair = [string, string];
@@ -47,5 +48,6 @@ export interface Tongue {
   years(n: number): string;
   systems(n: number): string;
   people(billions: number): string;
+  lore: Lore;
   ui: Ui;
 }

@@ -26,6 +26,7 @@ export const makeCells = (g: Galaxy): Cells => {
   const data = new Float32Array(n * CORNERS * 4);
   const count = new Uint8Array(n);
   const ROUND = 18;
+  const polys: { x: number; z: number; e: number }[][] = [];
   for (let i = 0; i < n; i++) {
     const s = g.stars[i]!;
     let poly: { x: number; z: number; e: number }[] = [];
@@ -58,6 +59,12 @@ export const makeCells = (g: Galaxy): Cells => {
       }
       if (out.length > 2) poly = out;
     }
+    polys.push(poly);
+  }
+  const touch = polys.map((q) => new Set(q.map((c) => c.e)));
+  for (let i = 0; i < n; i++) {
+    const s = g.stars[i]!;
+    let poly = polys[i]!;
     // Where three tiles almost meet, stretch each to the point between them, or the map shows cracks.
     // That point is equally far from all three stars, so every tile makes the same decision.
     for (let k = 0; k < poly.length; k++) {
@@ -68,6 +75,8 @@ export const makeCells = (g: Galaxy): Cells => {
       while (poly[m]!.e < 0 && steps++ < poly.length) m = (m + 1) % poly.length;
       const b = poly[m]!;
       if (b.e < 0 || b.e === a.e) continue;
+      // The two neighbours must touch each other as well, or only this tile would grow, into a spike.
+      if (!touch[a.e]!.has(b.e) || !touch[b.e]!.has(a.e)) continue;
       const line = (e: number) => {
         const o = g.stars[e]!;
         const d = Math.hypot(o.x - s.x, o.z - s.z);

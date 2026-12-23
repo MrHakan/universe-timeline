@@ -1,4 +1,5 @@
 import type { ActType, BlightType, Civ, EraType, Ev, Gov, Trait, WorkType } from '../sim/types';
+import { loreTr } from './lore';
 import { t, trim, type Piece, type Source, type Text, type Told } from './piece';
 import type { Tongue } from './tongue';
 import { possess, suffix, yearLoc, type Case } from './turkish';
@@ -78,6 +79,7 @@ const tell = (e: Ev, src: Source): Told => {
   const s = e.sys >= 0 ? new Name({ k: 'sys', id: e.sys, text: star }, star) : new Name('derin uzay', '');
   const S = s.piece;
   const person = (x: string | number | undefined): Name => new Name(String(x ?? ''), String(x ?? ''));
+  const way = (x: string | number | undefined): Name => new Name({ k: 'faith', id: src.faith(String(x)), text: `${x} Yolu` }, `${x} Yolu`, true);
   const byYou = e.because.some((x) => src.log[x]?.kind === 'act');
   switch (e.kind) {
     case 'arise': {
@@ -197,11 +199,11 @@ const tell = (e: Ev, src: Source): Told => {
     case 'workLost':
       return { title: t`${s.loc} ${WORK[p.type as WorkType]} yok oldu`, body: t`${Math.max(1, Number(p.age))} yıldır ayaktaydı.` };
     case 'prophet':
-      return { title: t`${s.loc} bir peygamber konuştu`, body: t`İnsanlar ${String(p.faith)} Yolu'nu izlemeye başladı.` };
+      return { title: t`${s.loc} bir peygamber konuştu`, body: t`İnsanlar ${way(p.faith).acc} izlemeye başladı.` };
     case 'adopt':
-      return { title: t`${A}, ${String(p.faith)} Yolu'nu benimsedi`, body: p.old ? t`${String(p.old)} Yolu saraydaki yerini yitirdi.` : t`Halkının çoğu bunu çoktan yapmıştı.` };
+      return { title: t`${A}, ${way(p.faith).acc} benimsedi`, body: p.old ? t`${way(p.old).piece} saraydaki yerini yitirdi.` : t`Halkının çoğu bunu çoktan yapmıştı.` };
     case 'schism':
-      return { title: t`${String(p.old)} Yolu ikiye ayrıldı`, body: t`${String(p.faith)}, ${s.loc} ötekilerin asıl anlamı unuttuğunu öğretiyor.` };
+      return { title: t`${way(p.old).piece} ikiye ayrıldı`, body: t`${String(p.faith)}, ${s.loc} ötekilerin asıl anlamı unuttuğunu öğretiyor.` };
     case 'plague':
       return { title: t`${s.loc} ${String(p.name)} salgını patlak verdi`, body: t`Kalkan her yük gemisi onu biraz daha uzağa taşıyor.` };
     case 'plagueEnd':
@@ -295,6 +297,7 @@ export const tr: Tongue = {
   years: (n) => `${n} yıl`,
   systems: (n) => `${n} sistem`,
   people: (b) => (b < 1 ? `${Math.round(b * 1000)} milyon` : `${b.toLocaleString('tr-TR', { maximumFractionDigits: b < 10 ? 1 : 0 })} milyar`),
+  lore: loreTr,
   ui: {
     title: 'Universe Timeline',
     tagline: 'Kendi tarihini yazan bir galaksi',

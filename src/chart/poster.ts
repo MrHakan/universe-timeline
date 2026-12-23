@@ -1,3 +1,4 @@
+import { emblemOf, paintEmblem } from '../lore/emblem';
 import type { Timeline } from '../sim/timeline';
 import { TPY, YEAR0, type Ev } from '../sim/types';
 import { plain, type Source } from '../text/piece';
@@ -166,6 +167,19 @@ export const drawPoster = (canvas: HTMLCanvasElement, t: Timeline, l: Tongue, sr
       c.fillStyle = isBlight(civ) ? PAPER : INKDARK;
       spaced(c, name, q.x, q.y + q.s * 0.04, track);
       claim(id, q.y - q.s * 0.62, q.y + q.s * 0.62);
+    }
+  }
+
+  // A flag near the founding of every state with room for one.
+  for (const id of b.order) {
+    const r = b.band.get(id)!;
+    const y0 = m.y(b.t[r.first]!);
+    for (let y = y0 + 34; y < y0 + 240; y += 9) {
+      const o = open(id, y - 23, y + 23);
+      if (!o || o[1] - o[0] < 58 || !clear(id, y - 24, y + 24)) continue;
+      paintEmblem(c, emblemOf(t.now.civs[id]!), (o[0] + o[1]) / 2, y, 40);
+      claim(id, y - 25, y + 25);
+      break;
     }
   }
 

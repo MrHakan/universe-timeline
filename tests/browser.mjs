@@ -121,6 +121,27 @@ const jobs = [
     await input.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
     await p.getByText('This is not a timeline file.').waitFor();
   }),
+  check('opens the closer details: people, rulers, worlds, wars and faiths', {}, async (p) => {
+    await at(p, 2790);
+    await p.getByRole('tab', { name: 'Powers' }).click();
+    assert.ok((await p.locator('.power .emblem').count()) > 4);
+    await p.locator('.power').first().click();
+    await p.getByRole('heading', { name: 'The people' }).waitFor();
+    assert.ok((await p.locator('.reigns li').count()) > 2);
+    await p.locator('.facts button', { hasText: 'Way of' }).click();
+    await p.locator('.faith-card blockquote').waitFor();
+    await p.locator('.faith-card .facts button').first().click();
+    const worlds = p.locator('.world');
+    assert.ok((await worlds.count()) >= 3);
+    const before = await p.locator('.worlds p').innerText();
+    await worlds.first().click();
+    assert.notEqual(await p.locator('.worlds p').innerText(), before);
+    while (await p.locator('.back').count()) await p.locator('.back').click();
+    await p.getByRole('tab', { name: 'Chronicle' }).click();
+    await p.locator('.chron .row.k-peace').last().click();
+    await p.getByRole('heading', { name: 'How the war went' }).waitFor();
+    assert.ok((await p.locator('.front g').count()) > 0);
+  }),
   check('draws the wall chart and saves it', {}, async (p) => {
     await at(p, 2600);
     await p.getByRole('button', { name: 'Wall chart' }).click();
