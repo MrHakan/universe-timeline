@@ -1,6 +1,7 @@
 import type { Epithet } from '../lore/deeds';
 import type { Leaning } from '../lore/people';
 import type { PlanetType } from '../lore/planets';
+import type { Shape } from '../sim/galaxy';
 
 export interface Lore {
   bodies: string[];
@@ -9,6 +10,12 @@ export interface Lore {
   tenets: string[];
   practices: string[];
   planets: Record<PlanetType, string>;
+  /** How far along a world is, and what that looks like; from untouched to a city from pole to pole. */
+  levels: string[];
+  levelText: string[];
+  /** How a people builds. */
+  styles: string[];
+  shapes: Record<Shape, string>;
   /** "The Kaki are …" */
   people(name: string, body: string): string;
   epithet(name: string, e: Epithet | null): string;
@@ -40,6 +47,24 @@ export interface Lore {
     capitalsTaken: string;
     noFights: string;
     now: string;
+    universe: string;
+    universeHint: string;
+    galaxies: (n: number) => string;
+    otherGalaxies: string;
+    stillForming: string;
+    empty: string;
+    ledBy: (name: string) => string;
+    here: string;
+    enterGalaxy: (name: string) => string;
+    enterSystem: string;
+    leaveSystem: string;
+    closer: string;
+    stepBack: string;
+    where: string;
+    inRuins: string;
+    overrun: string;
+    mines: string[];
+    minesText: string;
   };
 }
 
@@ -69,6 +94,10 @@ export const loreEn: Lore = {
     'Every seventh year all debts are forgiven.', 'They ring a bell for every ship that does not return.', 'Priests must first have had another trade.', 'One seat is left empty at every table.',
   ],
   planets: { lava: 'Molten world', rock: 'Bare rock', desert: 'Desert world', ocean: 'Ocean world', garden: 'Garden world', ice: 'Ice world', giant: 'Gas giant', ringed: 'Ringed giant', belt: 'Asteroid belt' },
+  levels: ['Untouched', 'Outpost', 'Colony', 'Developed world', 'World of great cities', 'World city'],
+  levelText: ['Nobody has ever stayed the night.', 'A few huts and a radio mast.', 'Young towns, a handful of satellites and a first dock.', 'Cities on every coast, and stations overhead.', 'Its cities can be seen from the next world over.', 'One city from pole to pole, with a ring around it.'],
+  styles: ['They build slender spires.', 'They live under domes.', 'They build in steps, like stairs for giants.', 'They raise six-sided columns, packed like honeycomb.', 'They build in arches and never close a wall.', 'They grow their cities out of crystal.', 'They live in pods on tall stilts.', 'They build great slabs and join them with bridges.', 'They live under broad parasols.', 'Their towers turn as they rise.', 'They build pyramids, and let the points float.', 'Their houses are sails of stone.'],
+  shapes: { spiral: 'Spiral galaxy', barred: 'Barred spiral', elliptical: 'Elliptical galaxy', ring: 'Ring galaxy', irregular: 'Irregular galaxy' },
   people: (name, body) => `The ${name} are ${body}.`,
   epithet: (name, e) => (e ? `${name} ${{ founder: 'the Founder', last: 'the Last', conqueror: 'the Conqueror', unlucky: 'the Unlucky', builder: 'the Builder', learned: 'the Learned', golden: 'the Golden', brief: 'the Brief', long: 'the Enduring', peaceful: 'the Peaceful' }[e]}` : name),
   won: (n) => `won ${n} ${n === 1 ? 'system' : 'systems'}`,
@@ -82,6 +111,8 @@ export const loreEn: Lore = {
     people: 'The people', descended: 'Descended from', worlds: 'Worlds', founder: 'Founder', holy: 'Where it began', teaches: 'What it teaches', splitFrom: 'Split from', splits: 'Split into',
     followers: 'Worlds that follow it', states: 'States that hold it', noStates: 'None. It lives only among the people.', lostFaith: 'Nobody follows it any more.',
     warTitle: 'How the war went', warLasted: (n) => `It lasted ${n} ${n === 1 ? 'year' : 'years'}.`, warOn: (n) => `It has lasted ${n} ${n === 1 ? 'year' : 'years'} so far.`, worldsTaken: 'Worlds taken', capitalsTaken: 'Capitals taken', noFights: 'No world has changed hands yet.', now: 'now',
+    universe: 'Universe', universeHint: 'Stand back and see every galaxy', galaxies: (n) => `${n} galaxies`, otherGalaxies: 'Every galaxy lives its own history at the same time.', stillForming: 'Its history is still being written.', empty: 'Nobody lives here now.', ledBy: (n) => `led by ${n}`, here: 'you came from here',
+    enterGalaxy: (n) => `Enter ${n}`, enterSystem: 'Enter this system', leaveSystem: 'Back to the galaxy', closer: 'Fly to this world', stepBack: 'See the whole system', where: 'Where you are', inRuins: 'In ruins', overrun: 'Overrun', mines: ['Untouched', 'First diggings', 'Mines', 'Mines and shipyards'], minesText: 'What the cities are built of comes from here.',
   },
 };
 
@@ -116,6 +147,10 @@ export const loreTr: Lore = {
     'Yedi yılda bir bütün borçlar silinir.', 'Dönmeyen her gemi için bir çan çalarlar.', 'Rahip olmak isteyen önce başka bir iş yapmış olmalıdır.', 'Her sofrada bir yer boş bırakılır.',
   ],
   planets: { lava: 'Erimiş dünya', rock: 'Çıplak kaya', desert: 'Çöl dünyası', ocean: 'Okyanus dünyası', garden: 'Yeşil dünya', ice: 'Buz dünyası', giant: 'Gaz devi', ringed: 'Halkalı dev', belt: 'Asteroit kuşağı' },
+  levels: ['El değmemiş', 'Karakol', 'Koloni', 'Gelişmiş dünya', 'Büyük şehirler dünyası', 'Gezegen şehir'],
+  levelText: ['Burada henüz kimse geceyi geçirmedi.', 'Birkaç kulübe ve bir telsiz direği.', 'Genç kasabalar, bir avuç uydu ve ilk rıhtım.', 'Her kıyıda bir şehir, tepede istasyonlar.', 'Şehirleri komşu gezegenden bile seçiliyor.', 'Kutuptan kutba tek bir şehir, çevresinde de bir halka.'],
+  styles: ['İnce, sivri kuleler dikerler.', 'Kubbelerin altında yaşarlar.', 'Devlere merdiven yapar gibi, basamak basamak inşa ederler.', 'Petek gibi sıkışmış altıgen sütunlar yükseltirler.', 'Kemerlerle inşa eder, hiçbir duvarı kapatmazlar.', 'Şehirlerini kristalden büyütürler.', 'Uzun ayaklar üstündeki kapsüllerde yaşarlar.', 'Dev levhalar diker, aralarına köprü kurarlar.', 'Geniş şemsiyelerin altında yaşarlar.', 'Kuleleri yükseldikçe döner.', 'Piramit yapar, tepesini havada bırakırlar.', 'Evleri taştan yelkenlerdir.'],
+  shapes: { spiral: 'Sarmal galaksi', barred: 'Çubuklu sarmal', elliptical: 'Eliptik galaksi', ring: 'Halka galaksi', irregular: 'Düzensiz galaksi' },
   people: (name, body) => `${plural(name)}, ${body}.`,
   epithet: (name, e) => (e ? `${{ founder: 'Kurucu', last: 'Sonuncu', conqueror: 'Fatih', unlucky: 'Talihsiz', builder: 'Mimar', learned: 'Bilge', golden: 'Parlak', brief: 'Geçici', long: 'Koca', peaceful: 'Barışçı' }[e]} ${name}` : name),
   won: (n) => `${n} sistem kazandı`,
@@ -129,5 +164,7 @@ export const loreTr: Lore = {
     people: 'Halkı', descended: 'Soyu', worlds: 'Dünyaları', founder: 'Kurucusu', holy: 'Doğduğu yer', teaches: 'Öğretisi', splitFrom: 'Ayrıldığı inanç', splits: 'Ondan ayrılanlar',
     followers: 'İzleyen dünyalar', states: 'Benimseyen devletler', noStates: 'Yok. Yalnızca halkın arasında yaşıyor.', lostFaith: 'Artık onu izleyen kimse yok.',
     warTitle: 'Savaşın seyri', warLasted: (n) => `${n} yıl sürdü.`, warOn: (n) => `Şimdiye kadar ${n} yıl sürdü.`, worldsTaken: 'Alınan dünya', capitalsTaken: 'Alınan başkent', noFights: 'Henüz hiçbir dünya el değiştirmedi.', now: 'şimdi',
+    universe: 'Evren', universeHint: 'Geri çekil ve bütün galaksileri gör', galaxies: (n) => `${n} galaksi`, otherGalaxies: 'Her galaksi aynı anda kendi tarihini yaşıyor.', stillForming: 'Tarihi hâlâ yazılıyor.', empty: 'Şu an kimse yaşamıyor.', ledBy: (n) => `en güçlüsü ${n}`, here: 'buradan geldin',
+    enterGalaxy: (n) => `${n} galaksisine gir`, enterSystem: 'Bu sisteme gir', leaveSystem: 'Galaksiye dön', closer: 'Bu dünyaya yaklaş', stepBack: 'Bütün sistemi gör', where: 'Bulunduğun yer', inRuins: 'Harabe', overrun: 'İstila altında', mines: ['El değmemiş', 'İlk kazılar', 'Madenler', 'Madenler ve tersaneler'], minesText: 'Şehirlerin yapıldığı her şey buradan geliyor.',
   },
 };

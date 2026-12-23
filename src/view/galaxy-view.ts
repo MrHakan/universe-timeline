@@ -8,11 +8,22 @@ import { TPY, YEAR0, type Ev, type State, type WorkType } from '../sim/types';
 import { CORNERS, makeCells, type Cells } from './cells';
 import { Core, type Overlay } from './core';
 import { Letters, displayFont } from './lettering';
+import type { Level } from '../lore/planets';
 import { Life } from './life';
+import { SystemScene } from './system';
+import { UniverseScene } from './universe-scene';
+import type { Cosmos } from '../sim/cosmos';
+import { memberOf } from '../sim/universe';
 import { DEEP, GROUND, INKDARK, PAPER, rgb, SIGNAL, STAR_TINT, WAR } from './palette';
 
 export type { Overlay };
 export type ViewName = 'map' | 'core';
+/** How far in we are. */
+export type Depth = 'universe' | 'galaxy' | 'system';
+export interface Named {
+  title: string;
+  sub: string;
+}
 export interface Pick {
   star: number;
   /** Moment that was pointed at: the present on the map, the past on the side of the body. */
@@ -29,12 +40,23 @@ export interface Shown {
   faith: number;
   star: number;
   playing: boolean;
+  /** World in focus inside a system, or -1. */
+  planet: number;
+  cosmos: Cosmos;
   nameOf: (civ: number) => string;
+  worldName: (star: number, planet: number, level: Level) => Named;
+  workName: (work: string) => string;
+  galaxyName: (k: number) => Named;
 }
 interface Hooks {
   pick(p: Pick | null): void;
   hover(p: Pick | null): void;
   user(): void;
+  /** We have arrived somewhere else. */
+  depth(d: Depth, star: number): void;
+  planet(k: number): void;
+  /** Halfway through the jump to another galaxy: time to open its history. */
+  galaxy(k: number): void;
 }
 export interface Insets {
   left: number;
@@ -45,6 +67,8 @@ export interface Insets {
 
 const FOV = 32;
 const RIM = 111;
+const GALAXY_RANK = 50;
+const near = (a: { x: number; y: number } | null, b: { x: number; y: number }, r: number): boolean => !!a && Math.hypot(a.x - b.x, a.y - b.y) < r;
 const color = (h: string) => new THREE.Color(h);
 
 const STAR_VERT = /* glsl */ `
@@ -155,6 +179,24 @@ export class GalaxyView {
   private ghost = 0;
   view: ViewName = 'map';
   still = false;
+  depth: Depth = 'galaxy';
+  private sys: SystemScene | null = null;
+  private sysAt = -9;
+  private sysKey = '';
+  private planet = -1;
+  private readonly followed = new THREE.Vector3();
+  private uni: UniverseScene | null = null;
+  private uniAt = -9;
+  private uniKey = '';
+  /** Have all histories reached the moment being looked at? */
+  private written = false;
+  private hop: { t: number; half: boolean; swap: () => void } | null = null;
+  /** What was asked for while a jump was still under way. */
+  private next: (() => void) | null = null;
+  private readonly veil = document.createElement('div');
+  private readonly tagLabels: HTMLElement[] = [];
+  /** When somebody last zoomed by hand. Only then does distance carry us through to another layer. */
+  private zoomed = -1e9;
 
   constructor(
     private readonly host: HTMLElement,
@@ -164,10 +206,12 @@ export class GalaxyView {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setClearColor(color(GROUND));
     host.appendChild(this.renderer.domElement);
+    this.veil.className = 'veil';
+    host.appendChild(this.veil);
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     this.ratio = Math.min(2, window.devicePixelRatio || 1);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, zoomToCursor: true, screenSpacePanning: false, minDistance: 38, maxDistance: 900, minPolarAngle: 0.02, maxPolarAngle: 1.52, zoomSpeed: 1.1, rotateSpeed: 0.7 });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, zoomToCursor: true, screenSpacePanning: false, minDistance: 20, maxDistance: 1600, minPolarAngle: 0.02, maxPolarAngle: 1.52, zoomSpeed: 1.9, rotateSpeed: 0.7 });
     this.controls.addEventListener('start', () => {
       this.fly = null;
       this.hooks.user();
@@ -204,6 +248,10 @@ export class GalaxyView {
 
   load(t: Timeline): void {
     if (this.world === t.world) return;
+    if (this.world && this.depth !== 'galaxy') {
+      this.home();
+      this.preset(this.view, 0);
+    }
     this.world = t.world;
     const g = t.world.galaxy;
     this.core?.dispose();
@@ -378,6 +426,10 @@ export class GalaxyView {
     const prev = this.last;
     this.last = o;
     if (!this.core) return;
+    if (this.depth !== 'galaxy') {
+      if (prev?.tick !== o.tick || prev.timeline !== o.timeline || prev.planet !== o.planet) this.stir();
+      return;
+    }
     const t = o.timeline;
     this.core.sync(t, o.overlay);
     const key = `${t.id}|${o.tick}|${o.overlay}|${t.rev}`;
@@ -712,20 +764,29 @@ export class GalaxyView {
     return Math.max((height * this.h) / f.h / k, (width * this.h) / f.w / k);
   }
 
-  private get depth(): number {
+  private get fall(): number {
     return this.last ? this.last.tick * this.scale : 0;
+  }
+
+  /** Beyond this the galaxy is only one of many. */
+  private get outer(): number {
+    return Math.max(this.pose('map').dist, this.pose('core').dist) * 1.4;
   }
 
   private pose(v: ViewName): Pose {
     const az = this.controls.getAzimuthalAngle();
     // The body hangs towards the viewer, so the middle of the picture is a little nearer than the middle of the map.
     if (v === 'map') return { x: Math.sin(az) * 9, y: 0, z: Math.cos(az) * 9, polar: 0.5, az, dist: this.distFor(236, 226) };
-    const d = this.depth;
+    const d = this.fall;
     return { x: 0, y: -d * 0.46, z: 0, polar: 1.25, az, dist: Math.max(this.distFor(256, d + 84), 240) };
   }
 
   preset(v: ViewName, ms = 1500): void {
     this.view = v;
+    if (this.depth !== 'galaxy') {
+      this.toGalaxy(() => this.preset(v, ms));
+      return;
+    }
     // On the map a drag moves the paper; around the body it turns it.
     this.controls.mouseButtons = v === 'map' ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE } : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
     this.controls.touches = v === 'map' ? { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE } : { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
@@ -734,6 +795,7 @@ export class GalaxyView {
 
   /** Bring a star to the middle without losing the surroundings. */
   look(star: number, dist = 150, ms = 1300): void {
+    if (this.depth !== 'galaxy') return;
     const s = this.world!.galaxy.stars[star]!;
     const p = this.now();
     this.go({ x: s.x * 0.82, y: this.view === 'map' ? 0 : p.y, z: s.z * 0.82, polar: this.view === 'map' ? 0.62 : p.polar, az: p.az, dist: this.view === 'map' ? Math.min(this.distFor(dist, dist * 0.8), this.distFor(236, 226)) : p.dist }, ms);
@@ -743,6 +805,7 @@ export class GalaxyView {
   frameThread(ms = 1600): void {
     const s = this.last;
     if (!s || !this.threadIds.length) return;
+    if (this.depth !== 'galaxy') this.arrive('galaxy');
     const p = this.threadIds.map((i) => this.pointOf(s.timeline.log[i]!, s));
     const box = new THREE.Box3().setFromPoints(p);
     const c = box.getCenter(new THREE.Vector3());
@@ -790,8 +853,9 @@ export class GalaxyView {
 
   /** The opening: circle the body while it grows. `k` runs from 0 to 1. */
   overture(k: number): void {
+    if (this.depth !== 'galaxy') this.arrive('galaxy');
     const e = k * k * (3 - 2 * k);
-    const d = Math.max(20, this.depth);
+    const d = Math.max(20, this.fall);
     this.view = 'core';
     this.set({ x: 0, y: -d * 0.42, z: 0, polar: 1.36 - 0.12 * e, az: -0.9 + 1.5 * e, dist: Math.max(this.distFor(262, d + 90), 240) });
     this.stir();
@@ -804,7 +868,7 @@ export class GalaxyView {
     let down: { x: number; y: number; t: number } | null = null;
     el.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
     el.addEventListener('pointerup', (e) => {
-      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && performance.now() - down.t < 600 && e.button === 0) this.hooks.pick(this.at(e.clientX, e.clientY));
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && performance.now() - down.t < 600 && e.button === 0) this.click(e.clientX, e.clientY);
       down = null;
     });
     let queued = false;
@@ -813,10 +877,214 @@ export class GalaxyView {
       queued = true;
       requestAnimationFrame(() => {
         queued = false;
-        this.hooks.hover(this.at(e.clientX, e.clientY));
+        this.point(e.clientX, e.clientY);
       });
     });
     el.addEventListener('pointerleave', () => this.hooks.hover(null));
+    const zoomed = () => (this.zoomed = performance.now());
+    el.addEventListener('wheel', zoomed, { passive: true });
+    el.addEventListener('touchmove', (e) => e.touches.length > 1 && zoomed(), { passive: true });
+    el.addEventListener('dblclick', (e) => {
+      if (this.depth === 'galaxy') {
+        const p = this.at(e.clientX, e.clientY);
+        if (p && this.last && p.tick >= this.last.tick - 2) this.enterSystem(p.star);
+      } else if (this.depth === 'universe') {
+        const k = this.uni!.pick(this.ray(e.clientX, e.clientY));
+        if (k >= 0) this.enterGalaxy(k);
+      }
+    });
+  }
+
+  private ray(cx: number, cy: number): THREE.Ray {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const c = new THREE.Raycaster();
+    c.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), this.camera);
+    return c.ray;
+  }
+
+  private click(x: number, y: number): void {
+    if (this.hop) return;
+    if (this.depth === 'system') this.hooks.planet(this.sys!.pick(this.ray(x, y), this.px));
+    else if (this.depth === 'universe') {
+      const k = this.uni!.pick(this.ray(x, y));
+      if (k >= 0) this.enterGalaxy(k);
+    } else this.hooks.pick(this.at(x, y));
+  }
+
+  private point(x: number, y: number): void {
+    if (this.depth === 'galaxy') {
+      this.hooks.hover(this.at(x, y));
+      return;
+    }
+    const hit = this.depth === 'system' ? this.sys!.pick(this.ray(x, y), this.px) : this.uni!.pick(this.ray(x, y));
+    this.host.style.cursor = hit >= 0 ? 'pointer' : '';
+  }
+
+  // ---------------------------------------------------------------- from one layer to the next
+
+  /** How much of what we look at one pixel covers. */
+  private get px(): number {
+    return (2 * Math.tan((FOV * Math.PI) / 360) * this.camera.position.distanceTo(this.controls.target)) / this.h;
+  }
+
+  /** One jump at a time. The latest wish is granted when the current one is over. */
+  private later(what: () => void): boolean {
+    if (!this.hop) return false;
+    this.next = what;
+    return true;
+  }
+
+  /** Fade out, change the scene, fade in. */
+  private jump(swap: () => void): void {
+    this.hooks.hover(null);
+    if (this.still) {
+      swap();
+      this.stir(600);
+      return;
+    }
+    this.hop = { t: 0, half: false, swap };
+    this.stir(1400);
+  }
+
+  /** Set the controls up for a layer. */
+  private arrive(d: Depth, star = -1): void {
+    this.depth = d;
+    this.fly = null;
+    this.planet = -1;
+    const c = this.controls;
+    c.zoomToCursor = true;
+    const turn = { mouseButtons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }, touches: { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN } };
+    if (d === 'galaxy') {
+      Object.assign(c, { minDistance: 20, maxDistance: this.outer * 1.5, maxPolarAngle: 1.52 });
+      if (this.view === 'map') Object.assign(c, { mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }, touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE } });
+      else Object.assign(c, turn);
+    } else if (d === 'system') Object.assign(c, { minDistance: 5, maxDistance: this.sys!.extent * 9, maxPolarAngle: 2.9 }, turn);
+    else Object.assign(c, { minDistance: 150, maxDistance: 5200, maxPolarAngle: 2.6 }, turn);
+    this.camera.near = d === 'universe' ? 8 : d === 'system' ? 0.4 : 1;
+    this.camera.far = 9000;
+    this.camera.updateProjectionMatrix();
+    for (const l of [this.poleLabels, this.starLabels, this.nodeLabels, this.tagLabels]) for (const x of l) x.style.display = 'none';
+    this.host.style.cursor = '';
+    this.sysKey = this.uniKey = '';
+    this.hooks.depth(d, star);
+  }
+
+  private systemHome(): Pose {
+    const e = this.sys!.extent;
+    return { x: 0, y: 0, z: 0, polar: 0.98, az: this.controls.getAzimuthalAngle(), dist: this.distFor(e * 2, e * 1.3) };
+  }
+
+  /** Down to a single star and the worlds around it. */
+  enterSystem(star: number, planet = -1): void {
+    if (!this.world || this.later(() => this.enterSystem(star, planet))) return;
+    if (this.depth === 'system' && this.sys?.index === star) {
+      if (planet >= 0) this.hooks.planet(planet);
+      return;
+    }
+    if (this.depth === 'universe') return;
+    const s = this.world.galaxy.stars[star]!;
+    if (this.depth === 'galaxy') this.go({ ...this.now(), x: s.x, y: 0, z: s.z, dist: 21 }, 520);
+    this.jump(() => {
+      this.sys ??= new SystemScene(this.sky());
+      this.sys.load(this.world!, star);
+      this.arrive('system', star);
+      const home = this.systemHome();
+      if (this.last) this.sys.update(this.last.timeline.stateAt(this.last.tick), this.last.tick);
+      this.set({ ...home, dist: home.dist * 2.1, polar: 0.7, az: home.az - 0.5 });
+      this.go(home, 1500);
+      if (planet >= 0) this.hooks.planet(planet);
+    });
+  }
+
+  /** Close in on one world, or stand back again with -1. */
+  focusPlanet(k: number): void {
+    if (this.depth !== 'system' || !this.sys || k === this.planet) return;
+    this.planet = k;
+    const c = this.controls;
+    c.zoomToCursor = k < 0;
+    c.minDistance = k < 0 ? 12 : this.sys.bodies[k]?.planet.type === 'belt' ? 8 : (this.sys.bodies[k]?.r ?? 4) * 1.55;
+    if (k < 0) {
+      this.go(this.systemHome(), 1100);
+      return;
+    }
+    const b = this.sys.bodies[k];
+    if (!b) return;
+    const p = this.sys.place(k, new THREE.Vector3());
+    this.followed.copy(p);
+    const belt = b.planet.type === 'belt';
+    // Stand where day and night are both in sight.
+    const sun = Math.atan2(-p.x, -p.z);
+    this.go({ x: p.x, y: 0, z: p.z, polar: belt ? 1.2 : 1.18, az: sun + 1.12, dist: belt ? 34 : this.distFor(b.r * 5.4, b.r * 3.9) }, 1500);
+  }
+
+  /** Straight back to the galaxy, whatever was going on. */
+  home(): void {
+    this.hop = this.next = null;
+    this.veil.style.opacity = '0';
+    if (this.depth !== 'galaxy') this.arrive('galaxy');
+  }
+
+  private toGalaxy(then: () => void): void {
+    if (this.later(() => (this.depth === 'galaxy' ? then() : this.toGalaxy(then)))) return;
+    const from = this.depth;
+    const star = this.sys?.index ?? 0;
+    const p = this.now();
+    this.go({ ...p, dist: from === 'system' ? p.dist * 1.8 : p.dist * 0.55 }, 420);
+    this.jump(() => {
+      this.arrive('galaxy');
+      if (from === 'system' && this.world) {
+        const s = this.world.galaxy.stars[star]!;
+        this.set({ x: s.x, y: 0, z: s.z, polar: 0.45, az: this.controls.getAzimuthalAngle(), dist: 34 });
+      }
+      then();
+    });
+  }
+
+  /** Out of the system, back to the star it belongs to. */
+  leaveSystem(): void {
+    if (this.later(() => this.leaveSystem()) || this.depth !== 'system') return;
+    const star = this.sys!.index;
+    this.toGalaxy(() => {
+      const s = this.world!.galaxy.stars[star]!;
+      this.go({ x: s.x, y: 0, z: s.z, polar: 0.62, az: this.controls.getAzimuthalAngle(), dist: this.distFor(120, 96) }, 1200);
+    });
+  }
+
+  /** Far enough out to see the other galaxies. */
+  toUniverse(): void {
+    if (this.later(() => this.toUniverse()) || this.depth === 'universe' || !this.last) return;
+    const p = this.now();
+    if (this.depth === 'galaxy') this.go({ ...p, dist: p.dist * 1.7 }, 480);
+    this.jump(() => {
+      const o = this.last!;
+      if (this.uni?.cosmos !== o.cosmos) {
+        this.uni?.dispose();
+        this.uni = new UniverseScene(o.cosmos);
+      }
+      this.arrive('universe');
+      const b = this.uni.berths[memberOf(this.world!.settings.seed)]!;
+      this.set({ x: b.x, y: b.y, z: b.z, polar: 0.9, az: this.controls.getAzimuthalAngle(), dist: 420 });
+      this.go({ x: 0, y: -20, z: 70, polar: 0.72, az: this.controls.getAzimuthalAngle() + 0.35, dist: this.distFor(1660, 1330) }, 2000);
+    });
+  }
+
+  enterGalaxy(k: number): void {
+    if (this.later(() => this.enterGalaxy(k)) || this.depth !== 'universe') return;
+    const b = this.uni!.berths[k]!;
+    this.go({ ...this.now(), x: b.x, y: b.y, z: b.z, dist: 260 }, 620);
+    this.jump(() => {
+      this.arrive('galaxy');
+      this.hooks.galaxy(k);
+      const home = this.pose(this.view);
+      this.set({ ...home, dist: home.dist * 1.7, az: home.az - 0.4 });
+      this.go({ ...home, az: home.az }, 1500);
+    });
+  }
+
+  /** Distant stars, for scenes that have no chart behind them. */
+  private sky(): THREE.Object3D {
+    const old = this.fixed.children.find((x) => x instanceof THREE.Points) as THREE.Points | undefined;
+    return old ? new THREE.Points(old.geometry, old.material) : new THREE.Group();
   }
 
   /** What is under the pointer: a star on the map, or a star at some moment in the past on the body. */
@@ -854,8 +1122,30 @@ export class GalaxyView {
   frame(ms: number): void {
     const o = this.last;
     if (!o || !this.core) return;
-    const warm = o.playing || this.fly || this.wake > 0;
+    // Worlds keep turning even while history stands still.
+    if (this.depth !== 'galaxy' && (!this.still || (this.depth === 'universe' && !this.written))) this.stir(120);
+    const warm = o.playing || this.fly || this.hop || this.wake > 0;
     if (!warm) return;
+    if (this.hop) {
+      const h = this.hop;
+      h.t += ms;
+      if (!h.half) {
+        this.veil.style.opacity = String(Math.min(1, h.t / 380));
+        if (h.t >= 420) {
+          h.half = true;
+          h.t = 0;
+          h.swap();
+        }
+      } else {
+        this.veil.style.opacity = String(Math.max(0, 1 - h.t / 460));
+        if (h.t >= 460) {
+          this.hop = null;
+          const next = this.next;
+          this.next = null;
+          next?.();
+        }
+      }
+    }
     this.wake = Math.max(0, this.wake - ms);
     this.time += Math.min(0.1, ms / 1000);
     if (this.fly) {
@@ -867,6 +1157,13 @@ export class GalaxyView {
       this.set({ x: m(f.from.x, f.to.x), y: m(f.from.y, f.to.y), z: m(f.from.z, f.to.z), polar: m(f.from.polar, f.to.polar), az: m(f.from.az, f.to.az), dist: m(f.from.dist, f.to.dist) });
       if (u >= 1) this.fly = null;
     } else this.controls.update();
+    this.carry();
+    if (this.depth !== 'galaxy') {
+      if (this.depth === 'system') this.frameSystem(o, ms);
+      else this.frameUniverse(o, ms);
+      this.pace(o, ms);
+      return;
+    }
     // Keep the paper within reach.
     const tg = this.controls.target;
     const far = Math.hypot(tg.x, tg.z);
@@ -909,15 +1206,19 @@ export class GalaxyView {
         m.visible = flat > 0.02;
       }
     this.drawPole(o, polar, az);
-    this.life!.frame(this.time, px, this.camera.quaternion, Math.max(this.ghost, o.overlay === 'faith' ? 1 : 0));
+    this.life!.frame(this.time, px, this.camera.quaternion, Math.max(this.ghost, o.overlay === 'faith' ? 1 : 0), tg);
     // Close up, ships keep moving even while history stands still.
     if (!this.still && this.ghost < 0.5 && this.life!.moves(px)) this.stir(120);
     this.updateThread();
     this.drawStarNames(o, px);
     this.renderer.render(this.scene, this.camera);
 
+    this.pace(o, ms);
+  }
+
+  private pace(o: Shown, ms: number): void {
     // Give up pixels, not frames.
-    if (o.playing || this.fly) {
+    if (o.playing || this.fly || this.depth !== 'galaxy') {
       this.slow = ms > 30 ? this.slow + 1 : Math.max(0, this.slow - 0.5);
       if (this.slow > 45 && this.ratio > 1) {
         this.ratio = Math.max(1, this.ratio - 0.5);
@@ -925,6 +1226,145 @@ export class GalaxyView {
         this.resize();
       }
     }
+  }
+
+  /** Zooming by hand past the edge of a layer leads into the next one. */
+  private carry(): void {
+    if (this.hop || this.fly || performance.now() - this.zoomed > 500 || this.threadIds.length) return;
+    const d = this.camera.position.distanceTo(this.controls.target);
+    const t = this.controls.target;
+    if (this.depth === 'galaxy') {
+      if (d < 31) {
+        let star = this.cells.at(t.x, t.z);
+        if (star < 0) {
+          let best = 400;
+          this.world!.galaxy.stars.forEach((s, i) => {
+            const q = (s.x - t.x) ** 2 + (s.z - t.z) ** 2;
+            if (q < best) {
+              best = q;
+              star = i;
+            }
+          });
+        }
+        if (star >= 0) this.enterSystem(star);
+      } else if (d > this.outer) this.toUniverse();
+    } else if (this.depth === 'system') {
+      const home = this.systemHome().dist;
+      if (d > home * 1.7) this.leaveSystem();
+      else if (this.planet >= 0 && d > home * 0.8) this.hooks.planet(-1);
+      else if (this.planet < 0 && d < home * 0.5) {
+        // Close to a world: let it catch us.
+        const s = this.sys!;
+        let k = -1;
+        let best = Infinity;
+        s.bodies.forEach((b, i) => {
+          const q = Math.hypot(b.group.position.x - t.x, b.group.position.z - t.z);
+          if (b.planet.type !== 'belt' && q < b.r * 1.6 + d * 0.09 && q < best) {
+            best = q;
+            k = i;
+          }
+        });
+        if (k >= 0) this.hooks.planet(k);
+      }
+    } else if (d < 300) {
+      let k = -1;
+      let best = 170 * 170;
+      this.uni!.berths.forEach((b, i) => {
+        const q = (b.x - t.x) ** 2 + (b.y - t.y) ** 2 + (b.z - t.z) ** 2;
+        if (q < best) {
+          best = q;
+          k = i;
+        }
+      });
+      if (k >= 0) this.enterGalaxy(k);
+    }
+  }
+
+  private frameSystem(o: Shown, ms: number): void {
+    const s = this.sys!;
+    const key = `${o.timeline.id}|${o.tick}`;
+    if (key !== this.sysKey && this.time - this.sysAt > (o.playing ? 0.35 : 0)) {
+      this.sysKey = key;
+      this.sysAt = this.time;
+      s.update(o.state, o.tick);
+    }
+    s.frame(this.still ? 0 : Math.min(0.1, ms / 1000), this.camera, this.planet, this.px);
+    if (this.planet >= 0) {
+      // Travel along with the world being looked at.
+      const p = s.place(this.planet, new THREE.Vector3());
+      const d = p.clone().sub(this.followed);
+      this.followed.copy(p);
+      this.controls.target.add(d);
+      this.camera.position.add(d);
+      if (this.fly)
+        for (const q of [this.fly.from, this.fly.to]) {
+          q.x += d.x;
+          q.z += d.z;
+        }
+    }
+    const list: { p: THREE.Vector3; r: number; k: number; text: Named; rank: number }[] = s.bodies.map((b, k) => {
+      const belt = b.planet.type === 'belt';
+      const a = this.controls.getAzimuthalAngle() + 0.5;
+      return { p: belt ? new THREE.Vector3(Math.sin(a) * b.orbit, 0, Math.cos(a) * b.orbit) : b.group.position, r: belt ? 1.5 : b.r, k, text: o.worldName(s.index, k, b.level), rank: (k === this.planet ? 20 : 0) + (b.planet.main ? 8 : 0) + b.level };
+    });
+    if (this.planet < 0) for (const t of s.tags) list.push({ p: t.at, r: t.r, k: -1, text: { title: o.workName(t.work!), sub: '' }, rank: 6 });
+    // What passes behind the world in front of us is not named across its face.
+    const front = s.bodies[this.planet];
+    const c = front && front.planet.type !== 'belt' ? this.project(front.group.position) : null;
+    const far = front ? this.camera.position.distanceTo(front.group.position) : 0;
+    const disc = front ? (front.r * 1.15 * this.h) / (2 * Math.tan((FOV * Math.PI) / 360) * far) : 0;
+    this.drawTags(c ? list.filter((t) => t.k === this.planet || (this.camera.position.distanceTo(t.p) < far * 6 && !near(this.project(t.p), c, disc))) : list);
+    this.renderer.render(s.scene, this.camera);
+  }
+
+  private frameUniverse(o: Shown, ms: number): void {
+    const u = this.uni!;
+    void ms;
+    const here = memberOf(this.world!.settings.seed);
+    const done = (this.written = o.cosmos.work(o.tick, o.playing ? 7 : 11));
+    if (this.time - this.uniAt > (done && !o.playing ? 0 : 0.4)) {
+      const key = `${o.tick}|${done}`;
+      if (key !== this.uniKey || !done) {
+        this.uniAt = this.time;
+        this.uniKey = key;
+        u.update(o.tick, here);
+      }
+    }
+    u.frame(this.still ? 0 : this.time);
+    this.drawTags(u.berths.map((b, k) => ({ p: new THREE.Vector3(b.x, b.y - 12, b.z), r: 88 * b.size, k, text: o.galaxyName(k), rank: k === here ? 99 : GALAXY_RANK - k })));
+    this.renderer.render(u.scene, this.camera);
+  }
+
+  /** Name what is in sight. The most important claim their place first; the rest give way. */
+  private drawTags(list: { p: THREE.Vector3; r: number; k: number; text: Named; rank: number }[]): void {
+    const boxes: { x: number; y: number }[] = [];
+    const tight = this.w < 600 ? { x: 74, y: 29 } : { x: 108, y: 36 };
+    let used = 0;
+    for (const t of list.sort((a, b) => b.rank - a.rank)) {
+      const p = this.project(t.p);
+      if (!p || p.x < -80 || p.x > this.w + 80 || p.y < -40 || p.y > this.h + 20) continue;
+      const depth = this.camera.position.distanceTo(t.p);
+      const r = (t.r * this.h) / (2 * Math.tan((FOV * Math.PI) / 360) * depth);
+      const y = Math.min(p.y + r + 7, this.h - 44);
+      if (boxes.some((q) => Math.abs(q.x - p.x) < tight.x && Math.abs(q.y - y) < tight.y)) continue;
+      boxes.push({ x: p.x, y });
+      let d = this.tagLabels[used];
+      if (!d) {
+        d = document.createElement('div');
+        d.innerHTML = '<b></b><em></em>';
+        this.layer.appendChild(d);
+        this.tagLabels.push(d);
+      }
+      used++;
+      const cls = `tag ${this.depth}${t.k < 0 ? ' work' : ''}${(this.depth === 'system' && t.k === this.planet) || t.rank === 99 ? ' on' : ''}`;
+      if (d.className !== cls) d.className = cls;
+      const [b, e] = [d.firstChild as HTMLElement, d.lastChild as HTMLElement];
+      if (b.textContent !== t.text.title) b.textContent = t.text.title;
+      if (e.textContent !== t.text.sub) e.textContent = t.text.sub;
+      d.style.display = '';
+      d.style.transform = `translate(${p.x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,0)`;
+    }
+    for (let i = used; i < this.tagLabels.length; i++) this.tagLabels[i]!.style.display = 'none';
   }
 
   /** A ruler standing beside the body, always on the viewer's left. */

@@ -20,6 +20,26 @@ export const peopleOf = (civs: Civ[], id: number): Civ => {
   return c;
 };
 
+const isFirst = (c: Civ): boolean => c.origin === 'first' || c.origin === 'late' || c.origin === 'awakened';
+export const STYLES = 12;
+/**
+ * How a people builds: one of twelve ways. While there are enough to go round no two peoples of a galaxy
+ * share one, and a newcomer never changes what the older ones already have.
+ */
+export const styleOf = (civs: Civ[], id: number): number => {
+  const me = peopleOf(civs, id);
+  let taken = new Set<number>();
+  for (const c of civs) {
+    if (!isFirst(c)) continue;
+    if (taken.size === STYLES) taken = new Set();
+    let s = hash(c.key, 66) % STYLES;
+    while (taken.has(s)) s = (s + 1) % STYLES;
+    taken.add(s);
+    if (c.id === me.id) return s;
+  }
+  return hash(me.key, 66) % STYLES;
+};
+
 export const bodyOf = (people: Civ): number => hash(people.key, 61) % BODIES;
 export const customOf = (people: Civ): number => hash(people.key, 62) % CUSTOMS;
 

@@ -4,8 +4,8 @@ import { inkOf, WAR } from '../view/palette';
 import { Bar, CivLink, Fact, inkFill, inkText, Rich, Swatch } from './bits';
 import { Emblem, People, Reigns, War, Worlds } from './Lore';
 import { jump, Row } from './Panel';
-import { active, choose, intervene, L, playing, slow, sourceOf, state, tracing } from './store';
-import { theView } from './Stage';
+import { active, choose, inside, intervene, L, noGl, playing, slow, sourceOf, state, tracing } from './store';
+import { leaveSystem, theView, visit } from './Stage';
 
 // ------------------------------------------------------------------ one event
 
@@ -190,6 +190,7 @@ export function StarCard({ id }: { id: number }): JSX.Element {
         <h2>{s.name[id] || g.code}</h2>
         <p>{u.star[g.cls]}{s.name[id] ? `, ${g.code}` : ''}</p>
       </header>
+      {!noGl.value && (inside.value === id ? <button type="button" class="go enter" onClick={leaveSystem}>{l.lore.ui.leaveSystem}</button> : <button type="button" class="go enter" onClick={() => visit(id)}>{l.lore.ui.enterSystem}</button>)}
       <dl class="facts">
         <Fact name={u.owner}>{c ? <CivLink id={own} /> : u.unclaimed}</Fact>
         {settled && core >= 0 && core !== own && <Fact name={u.feelsLike}><CivLink id={core} /></Fact>}

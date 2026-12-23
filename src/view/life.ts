@@ -1,12 +1,17 @@
 import * as THREE from 'three';
 import { emblemOf, paintEmblem } from '../lore/emblem';
-import type { Galaxy } from '../sim/galaxy';
+import type { Galaxy, Star } from '../sim/galaxy';
+import { peopleOf, styleOf } from '../lore/people';
+import { levelOf, planetsOf, skinOf, spread, type Planet } from '../lore/planets';
 import { hash } from '../sim/rng';
 import type { State } from '../sim/types';
 import { CORNERS, type Cells } from './cells';
-import { GROUND, INKDARK, inkOf, mixHex, PAPER } from './palette';
+import { skyline } from './cities';
+import { ships, yardOf } from './craft';
+import { INKDARK, inkOf, mixHex, PAPER, rgb, STAR_TINT } from './palette';
 
-const MOST_HOUSES = 14;
+/** Stars that can show a town of one kind at the same time. */
+const MOST_TOWNS = 270;
 const TRADERS = 90;
 const WARSHIPS = 150;
 const up = new THREE.Vector3(0, 1, 0);
@@ -19,6 +24,50 @@ interface Route {
   ships: number;
 }
 
+interface Orbit {
+  planet: Planet;
+  r: number;
+  far: number;
+  phase: number;
+  speed: number;
+}
+interface Town {
+  star: number;
+  mesh: THREE.InstancedMesh;
+  /** On the ground when -1, otherwise on top of this planet. */
+  planet: number;
+  size: number;
+  color: string;
+}
+
+const ORRERY_VERT = /* glsl */ `
+in vec3 aStar; in vec4 aOrbit; in vec3 aA, aB; in vec2 aKind; // orbit: distance, phase, speed, radius
+uniform float uTime, uShow;
+out vec3 vN, vSun, vA, vB; out vec2 vKind;
+void main() {
+  float a = aOrbit.y + uTime * aOrbit.z;
+  vec3 at = vec3(cos(a) * aOrbit.x, 1.0, sin(a) * aOrbit.x);
+  vN = normal; vSun = aOrbit.x > 0. ? normalize(vec3(-at.x, .35 * aOrbit.x, -at.z)) : vec3(0., 9., 0.); vA = aA; vB = aB; vKind = aKind;
+  gl_Position = projectionMatrix * viewMatrix * vec4(aStar + at + position * aOrbit.w * uShow, 1.);
+}`;
+const ORRERY_FRAG = /* glsl */ `
+in vec3 vN, vSun, vA, vB; in vec2 vKind;
+uniform vec3 uDark;
+out vec4 o;
+void main() {
+  vec3 n = normalize(vN);
+  float s = vKind.y * 40.;
+  float spots = sin(n.x * 4. + s) + sin(n.y * 5. + s * 1.7) + sin(n.z * 4.6 - s * .6) + .6 * sin(n.x * 9. - n.z * 7. + s);
+  float bands = sin(n.y * 11. + s) + .5 * sin(n.y * 23. + s * 2.);
+  vec3 c = mix(vA, vB, step(.25, vKind.x > .5 ? bands : spots));
+  float l = dot(n, vSun) + step(4., length(vSun)) * 9.;
+  c = mix(mix(c, uDark, .58), c, step(-.12, l));
+  o = vec4(mix(c, vec3(1.), .16 * step(.62, l) * step(l, 2.)), 1.);
+}`;
+const LIFT = 1;
+/** Numbers per body: star 3, orbit 4, two colours, kind 2. */
+const WIDTH = 15;
+
 /**
  * What you notice when you come closer: towns that grow with the wealth of a world, freighters on the lanes
  * between trading partners, fleets facing each other along a front, and a flag over every capital.
@@ -26,14 +75,22 @@ interface Route {
  */
 export class Life {
   readonly group = new THREE.Group();
-  private readonly houses: THREE.InstancedMesh;
+  private readonly kinds: (THREE.InstancedMesh | undefined)[] = [];
+  private towns: Town[] = [];
+  private readonly orbits: Orbit[][] = [];
+  private readonly orrery = new THREE.Group();
+  private readonly u = { uTime: { value: 0 }, uShow: { value: 0 }, uDark: { value: new THREE.Vector3(...rgb(INKDARK)) } };
+  private paths3!: THREE.LineSegments;
+  /** Everything that circles a star, star after star, and the smaller buffers that hold only those in sight. */
+  private bodies!: { all: Float32Array; from: number[]; ring: boolean[]; belt: boolean[] };
+  private readonly shown: { mesh: THREE.Mesh; buf: THREE.InstancedInterleavedBuffer; want: (i: number) => boolean }[] = [];
+  private seen = { x: 1e9, z: 0, reach: 0 };
   private readonly traders: THREE.InstancedMesh;
   private readonly fleets: THREE.InstancedMesh;
   private readonly flags = new Map<number, { g: THREE.Group; cloth: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; key: string }>();
   private readonly cloths = new Map<string, THREE.CanvasTexture>();
   private readonly pole = new THREE.CylinderGeometry(0.09, 0.09, 6.4, 6);
   private readonly wood = new THREE.MeshLambertMaterial({ color: INKDARK });
-  private readonly sites: { x: number; z: number; w: number; d: number; h: number }[][] = [];
   private routes: Route[] = [];
   private fronts: { x: number; z: number; dx: number; dz: number; phase: number }[] = [];
   private readonly paths = new Map<string, number[]>();
@@ -49,39 +106,113 @@ export class Life {
     cells: Cells,
     seed: number,
   ) {
-    const box = new THREE.BoxGeometry(1, 1, 1);
-    box.translate(0, 0.5, 0);
-    this.houses = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), g.stars.length * MOST_HOUSES);
-    this.houses.frustumCulled = false;
-    this.houses.count = 0;
-
-    // A folded paper dart, nose towards +z.
-    const dart = new THREE.BufferGeometry();
-    dart.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 1, -0.62, 0, -0.8, 0, 0.42, -0.5, 0, 0, 1, 0, 0.42, -0.5, 0.62, 0, -0.8, -0.62, 0, -0.8, 0.62, 0, -0.8, 0, 0.42, -0.5], 3));
-    dart.computeVertexNormals();
-    this.traders = new THREE.InstancedMesh(dart, new THREE.MeshLambertMaterial({ color: PAPER, side: THREE.DoubleSide, flatShading: true }), TRADERS);
-    this.fleets = new THREE.InstancedMesh(dart, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true }), WARSHIPS);
+    this.traders = new THREE.InstancedMesh(ships.get(0), new THREE.MeshLambertMaterial({ color: PAPER, side: THREE.DoubleSide, flatShading: true }), TRADERS);
+    this.fleets = new THREE.InstancedMesh(ships.get(0), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true }), WARSHIPS);
     for (const x of [this.traders, this.fleets]) {
       x.frustumCulled = false;
       x.count = 0;
     }
-    this.group.add(this.houses, this.traders, this.fleets);
+    this.group.add(this.traders, this.fleets, this.orrery);
 
-    // Building plots, scattered around each star but never on top of it or over the edge.
-    for (let i = 0; i < g.stars.length; i++) {
+    this.makeOrreries(cells, seed);
+  }
+
+  /** The worlds of every star, small enough to circle it on its own tile. */
+  private makeOrreries(cells: Cells, seed: number): void {
+    const all: number[] = [];
+    const from: number[] = [];
+    const ring: boolean[] = [];
+    const belt: boolean[] = [];
+    const put = (st: Star, orbit: number[], a: string, b: string, kind: number, tint: number, ringed: boolean, rock: boolean) => {
+      all.push(st.x, 0, st.z, ...orbit, ...rgb(a), ...rgb(b), kind, tint);
+      ring.push(ringed);
+      belt.push(rock);
+    };
+    const lines: number[] = [];
+    this.g.stars.forEach((st, i) => {
       let room = Infinity;
       for (let k = 0; k < cells.count[i]!; k++) room = Math.min(room, cells.data[(i * CORNERS + k) * 4 + 3]!);
-      const far = Math.max(2, Math.min(4.6, room * 0.8));
-      const list: (typeof this.sites)[number] = [];
-      for (let k = 0; k < MOST_HOUSES; k++) {
-        const u = (n: number) => hash(seed, i, k, n + 80) / 4294967296;
-        const a = k * 2.399963 + u(1) * 0.9;
-        // Towns are dense in the middle, so the first plots lie close to the star.
-        const r = 1.35 + (Math.min(far, 3.3) - 1.35) * Math.sqrt((k + 0.2 + u(2) * 0.6) / MOST_HOUSES);
-        list.push({ x: g.stars[i]!.x + Math.cos(a) * r, z: g.stars[i]!.z + Math.sin(a) * r, w: 0.5 + u(3) * 0.42, d: 0.5 + u(4) * 0.42, h: (0.5 + u(5) * 0.8) * (1.75 - (r / 3.3) * 1.1) });
+      const far = Math.max(2.2, Math.min(4.8, room * 0.9));
+      const ps = planetsOf(seed, i, st);
+      const step = (far - 1.05) / ps.length;
+      // The star itself: a ball that goes nowhere.
+      from.push(ring.length);
+      put(st, [0, 0, 0, 0.92 - st.cls * 0.05], STAR_TINT[st.cls]!, STAR_TINT[st.cls]!, 0, 0, false, false);
+      this.orbits.push(ps.map((p, k) => {
+        const u = (n: number) => hash(seed, i, k, n + 200) / 4294967296;
+        const big = p.type === 'giant' || p.type === 'ringed';
+        const d = 1.05 + step * (k + 0.55);
+        const o: Orbit = { planet: p, r: p.type === 'belt' ? 0.09 : Math.min(big ? 0.92 : 0.6, Math.max(big ? 0.6 : 0.3, step * (big ? 0.95 : 0.45 + p.size * 0.5))), far: d, phase: u(1) * Math.PI * 2, speed: 0.55 / Math.sqrt(d * d * d) };
+        const [a, b] = skinOf(p) as [string, string];
+        const many = p.type === 'belt' ? 12 : 1;
+        for (let m = 0; m < many; m++)
+          put(st, [d + (many > 1 ? (u(20 + m) - 0.5) * 0.22 : 0), o.phase + (m / many) * Math.PI * 2 + (many > 1 ? u(40 + m) * 0.4 : 0), o.speed, o.r * (many > 1 ? 0.7 + u(60 + m) * 0.9 : 1)], a, b, big ? 1 : 0, p.tint, p.type === 'ringed', many > 1);
+        if (p.type !== 'belt')
+          for (let q = 0; q < 40; q++) for (const w of [q, q + 1]) lines.push(st.x + Math.cos((w / 40) * Math.PI * 2) * d, 0.12, st.z + Math.sin((w / 40) * Math.PI * 2) * d);
+        return o;
+      }));
+    });
+    const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: ORRERY_VERT, fragmentShader: ORRERY_FRAG, uniforms: this.u, side: THREE.DoubleSide });
+    from.push(ring.length);
+    this.bodies = { all: new Float32Array(all), from, ring, belt };
+    const show = (base: THREE.BufferGeometry, want: (i: number) => boolean) => {
+      const g = new THREE.InstancedBufferGeometry();
+      g.index = base.index;
+      g.setAttribute('position', base.getAttribute('position'));
+      g.setAttribute('normal', base.getAttribute('normal'));
+      const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(Math.max(1, ring.filter((_, k) => want(k)).length) * WIDTH), WIDTH);
+      buf.setUsage(THREE.DynamicDrawUsage);
+      let k = 0;
+      for (const [name, n] of [['aStar', 3], ['aOrbit', 4], ['aA', 3], ['aB', 3], ['aKind', 2]] as const) {
+        g.setAttribute(name, new THREE.InterleavedBufferAttribute(buf, n, k));
+        k += n;
       }
-      this.sites.push(list);
+      g.instanceCount = 0;
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.frustumCulled = false;
+      this.shown.push({ mesh, buf, want });
+      this.orrery.add(mesh);
+    };
+    show(new THREE.SphereGeometry(1, 14, 10), (k) => !belt[k]);
+    show(new THREE.TetrahedronGeometry(1), (k) => belt[k]!);
+    show(new THREE.RingGeometry(1.35, 2, 28).rotateX(-1.25), (k) => ring[k]!);
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
+    this.paths3 = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: INKDARK, transparent: true, opacity: 0 }));
+    this.paths3.frustumCulled = false;
+    this.orrery.add(this.paths3);
+    this.orrery.visible = false;
+  }
+
+  /** Hand only the systems in sight to the graphics card. */
+  private gather(focus: THREE.Vector3, reach: number): void {
+    const o = this.seen;
+    const d = Math.hypot(focus.x - o.x, focus.z - o.z);
+    // What was gathered reaches a little further than what is seen, so small moves need no new list.
+    if (d + reach < o.reach && reach > o.reach * 0.55) return;
+    this.seen = { x: focus.x, z: focus.z, reach: reach * 1.3 };
+    const near = this.g.stars.map((s) => Math.hypot(s.x - focus.x, s.z - focus.z) < reach * 1.3);
+    const { all, from } = this.bodies;
+    for (const x of this.shown) {
+      let n = 0;
+      near.forEach((yes, i) => {
+        if (yes) for (let k = from[i]!; k < from[i + 1]!; k++) if (x.want(k)) (x.buf.array as Float32Array).set(all.subarray(k * WIDTH, (k + 1) * WIDTH), n++ * WIDTH);
+      });
+      (x.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
+      x.mesh.visible = n > 0;
+      x.buf.needsUpdate = true;
     }
+  }
+
+  private town(style: number, size: 0 | 1 | 2): THREE.InstancedMesh {
+    const i = style * 3 + size;
+    let x = this.kinds[i];
+    if (!x) {
+      x = this.kinds[i] = new THREE.InstancedMesh(skyline(style, size), new THREE.MeshLambertMaterial({ flatShading: true, side: THREE.DoubleSide }), MOST_TOWNS);
+      x.frustumCulled = false;
+      this.group.add(x);
+    }
+    return x;
   }
 
   /** Lanes from one star to another, or null when nobody can get there. */
@@ -116,31 +247,37 @@ export class Life {
       this.gates = s.gates.length;
       this.paths.clear();
     }
-    let n = 0;
     const capital = new Set(s.live.map((c) => s.civs[c]!.capital));
-    const tint = new Map<number, [string, string]>();
+    const looks = new Map<number, { style: number; ink: string }>();
+    this.towns = [];
     for (let i = 0; i < this.g.stars.length; i++) {
       const o = s.owner[i]!;
       if (o < 0 || s.civs[o]!.origin === 'blight') continue;
-      let c = tint.get(o);
-      if (!c) tint.set(o, (c = [mixHex(inkOf(s.civs[o]), GROUND, 0.42), mixHex(inkOf(s.civs[o]), PAPER, 0.72)]));
-      const wealth = Math.min(1.15, s.dev[i]! / 105);
-      const cap = capital.has(i);
-      const count = Math.min(MOST_HOUSES, Math.round(wealth * 10 + (cap ? 3 : 0)));
-      for (let k = 0; k < count; k++) {
-        const h = this.sites[i]![k]!;
-        this.p.set(h.x, 0, h.z);
-        this.s.set(h.w, h.h * (0.45 + wealth * 0.95) * (cap ? 1.5 : 1) * (1 - s.ruin[i]! * 0.6), h.d);
-        // Streets run in one direction per world.
-        this.q.setFromAxisAngle(up, (i * 0.73) % 1.57);
-        this.houses.setMatrixAt(n, this.m.compose(this.p, this.q, this.s));
-        this.houses.setColorAt(n, this.col.set(c[k % 4 === 1 ? 1 : 0]!));
-        n++;
-      }
+      const c = s.civs[o]!;
+      let look = looks.get(o);
+      if (!look) looks.set(o, (look = { style: styleOf(s.civs, o), ink: inkOf(c) }));
+      const wealth = Math.min(1.15, s.dev[i]! / 105) * (1 - s.ruin[i]! * 0.5);
+      const size = capital.has(i) || wealth > 0.72 ? 2 : wealth > 0.3 ? 1 : 0;
+      const color = mixHex(look.ink, PAPER, 0.74);
+      // From this far a few houses are enough; only capitals show a whole skyline.
+      this.towns.push({ star: i, mesh: this.town(look.style, capital.has(i) ? 2 : size ? 1 : 0), planet: -1, size: (0.5 + wealth * 0.36) * (capital.has(i) ? 1.2 : 1), color });
+      // The same towns, seen from closer: on the worlds they really stand on.
+      const orbits = this.orbits[i]!;
+      const people = spread(orbits.map((x) => x.planet), s.pop[i]!, c.tech);
+      orbits.forEach((x, k) => {
+        if (x.planet.type === 'belt') return;
+        const level = levelOf(x.planet, people[k]!, s.dev[i]!, c.tech);
+        if (level) this.towns.push({ star: i, mesh: this.town(look.style, level >= 4 ? 2 : level >= 3 ? 1 : 0), planet: k, size: x.r * (0.34 + level * 0.06), color });
+      });
     }
-    this.houses.count = n;
-    this.houses.instanceMatrix.needsUpdate = true;
-    if (this.houses.instanceColor) this.houses.instanceColor.needsUpdate = true;
+    // Freighters are built the way the largest trading nation builds them, warships by whoever sends them.
+    const first = s.live.map((c) => s.civs[c]!).sort((a, b) => b.share - a.share)[0];
+    if (first) {
+      const yard = yardOf(peopleOf(s.civs, first.id).key);
+      this.traders.geometry = ships.get(yard.freighter);
+      this.fleets.geometry = ships.get(yard.warship);
+    }
+    this.placed = -1;
 
     this.routes = [];
     const trade = [...s.rels.values()].filter((r) => r.trade > 4 && r.met >= 0 && s.live.includes(r.a) && s.live.includes(r.b)).sort((a, b) => b.trade - a.trade).slice(0, 22);
@@ -221,11 +358,18 @@ export class Life {
   }
 
   /** `px` is how much of the map one pixel covers, `view` how the camera is turned, `ghost` how far the body has faded. */
-  frame(time: number, px: number, view: THREE.Quaternion, ghost: number): void {
+  frame(time: number, px: number, view: THREE.Quaternion, ghost: number, focus: THREE.Vector3): void {
     const near = 1 - THREE.MathUtils.smoothstep(px, 0.15, 0.32);
     const solid = 1 - ghost;
-    this.houses.visible = near * solid > 0.03;
-    this.houses.scale.y = Math.max(0.001, near * solid);
+    // Closer still the town makes way for the system it belongs to.
+    const inner = 1 - THREE.MathUtils.smoothstep(px, 0.085, 0.125);
+    const show = inner * solid;
+    this.orrery.visible = show > 0.03;
+    this.u.uTime.value = time;
+    this.u.uShow.value = show;
+    (this.paths3.material as THREE.LineBasicMaterial).opacity = show * 0.42;
+    if (this.orrery.visible) this.gather(focus, px * 900);
+    this.raise(time, near * solid * (1 - inner), show, focus, px);
 
     // Far away the ships would only be specks, so they grow a little instead of vanishing at once.
     const calm = 1 - THREE.MathUtils.smoothstep(px, 0.24, 0.38);
@@ -278,18 +422,59 @@ export class Life {
     }
   }
 
+  /** Set up every town for this frame: on the ground, or riding on its world. */
+  private raise(time: number, ground: number, sky: number, focus: THREE.Vector3, px: number): void {
+    const key = sky > 0.03 ? -1 : Math.round(ground * 60);
+    if (key >= 0 && key === this.placed) return;
+    this.placed = key;
+    for (const x of this.kinds) if (x) x.count = 0;
+    const reach = (px * 900) ** 2;
+    for (const t of this.towns) {
+      const show = t.planet < 0 ? ground : sky;
+      if (show < 0.03 || t.mesh.count >= MOST_TOWNS) continue;
+      const st = this.g.stars[t.star]!;
+      if (t.planet < 0) {
+        // In front of the star, where its name does not cover it.
+        const a = 3.6 + ((t.star * 0.73) % 1.6);
+        this.p.set(st.x + Math.cos(a) * 1.9, 0, st.z + Math.sin(a) * 1.9);
+        this.s.set(t.size, t.size * show * 1.15, t.size);
+      } else {
+        if ((st.x - focus.x) ** 2 + (st.z - focus.z) ** 2 > reach) continue;
+        const o = this.orbits[t.star]![t.planet]!;
+        const a = o.phase + time * o.speed;
+        this.p.set(st.x + Math.cos(a) * o.far, LIFT + o.r * 0.86 * show, st.z + Math.sin(a) * o.far);
+        this.s.setScalar(t.size * show);
+      }
+      this.q.setFromAxisAngle(up, (t.star * 0.73) % 6.28);
+      t.mesh.setMatrixAt(t.mesh.count, this.m.compose(this.p, this.q, this.s));
+      t.mesh.setColorAt(t.mesh.count++, this.col.set(t.color));
+    }
+    for (const x of this.kinds)
+      if (x) {
+        x.visible = x.count > 0;
+        x.instanceMatrix.needsUpdate = true;
+        if (x.instanceColor) x.instanceColor.needsUpdate = true;
+      }
+  }
+  private placed = -1;
+
   /** Anything here that moves by itself at this distance? */
   moves(px: number): boolean {
+    if (px < 0.125) return true;
     return px < 0.24 && (this.routes.length > 0 || this.fronts.length > 0);
   }
 
   dispose(): void {
-    for (const x of [this.houses, this.traders, this.fleets]) {
+    // Models are shared between galaxies and stay.
+    for (const x of [...this.kinds, this.traders, this.fleets])
+      if (x) {
+        (x.material as THREE.Material).dispose();
+        x.dispose();
+      }
+    for (const x of this.orrery.children as THREE.Mesh[]) {
+      x.geometry.dispose();
       (x.material as THREE.Material).dispose();
-      x.dispose();
     }
-    this.houses.geometry.dispose();
-    this.traders.geometry.dispose();
     for (const x of this.flags.values()) {
       x.cloth.geometry.dispose();
       x.cloth.material.dispose();

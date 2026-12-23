@@ -324,7 +324,10 @@ export const encodeRecipe = (r: Recipe, year?: number): string => {
 
 export const decodeRecipe = (text: string): { recipe: Recipe; year: number | null; version: number } | null => {
   const q = new URLSearchParams(text.replace(/^[#?]/, ''));
-  const seed = q.get('seed')?.slice(0, 40).trim();
+  const typed = q.get('seed') ?? '';
+  // The other galaxies of a universe carry a number behind the seed, which must survive.
+  const member = /~\d{1,2}$/.exec(typed)?.[0] ?? '';
+  const seed = member ? typed.slice(0, typed.length - member.length).slice(0, 40).trim() + member : typed.slice(0, 40).trim();
   if (!seed) return null;
   const near = (v: string | null, from: number[], d: number) => (v && from.includes(+v) ? +v : d);
   const mood = q.get('mood') as Temper | null;

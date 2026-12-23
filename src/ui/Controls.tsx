@@ -4,8 +4,8 @@ import { useEffect, useRef } from 'preact/hooks';
 import { Strip } from '../chart/strip';
 import { yearOf } from '../sim/types';
 import { Icon, Pills, Swatch } from './bits';
-import { drawStrip, setStrip, showView, skipOpening, theStrip } from './Stage';
-import { active, follow, L, modal, opening, overlay, playing, remember, seek, speed, SPEEDS, tick, view } from './store';
+import { drawStrip, setStrip, showView, skipOpening, theStrip, toUniverse } from './Stage';
+import { active, follow, L, layer, modal, opening, overlay, playing, remember, seek, speed, SPEEDS, tick, view } from './store';
 
 export function Toolbar(): JSX.Element {
   const l = L.value.ui;
@@ -21,8 +21,8 @@ export function Toolbar(): JSX.Element {
       </button>
       <Pills label={l.speed} value={speed.value} onPick={(v) => (speed.value = v)} options={SPEEDS.map((s, i) => ({ id: i, text: `${s}×`, hint: l.perSecond(s) }))} />
       <Latest />
-      <Pills label={`${l.map} / ${l.core}`} value={view.value} onPick={showView} options={[{ id: 'map', text: l.map, hint: l.mapHint }, { id: 'core', text: l.core, hint: l.coreHint }]} />
-      <Pills label={l.rule} value={overlay.value} onPick={(v) => (overlay.value = v)} options={[{ id: 'rule', text: l.rule }, { id: 'faith', text: l.faithView }, { id: 'wealth', text: l.wealth }, { id: 'unrest', text: l.unrest }]} />
+      <Pills label={`${l.map} / ${l.core}`} value={layer.value === 'galaxy' ? view.value : layer.value} onPick={(v) => (v === 'universe' ? toUniverse() : showView(v as 'map' | 'core'))} options={[{ id: 'universe', text: L.value.lore.ui.universe, hint: L.value.lore.ui.universeHint }, { id: 'map', text: l.map, hint: l.mapHint }, { id: 'core', text: l.core, hint: l.coreHint }]} />
+      {layer.value === 'galaxy' && <Pills label={l.rule} value={overlay.value} onPick={(v) => (overlay.value = v)} options={[{ id: 'rule', text: l.rule }, { id: 'faith', text: l.faithView }, { id: 'wealth', text: l.wealth }, { id: 'unrest', text: l.unrest }]} />}
       <div class="pills">
         <button type="button" aria-pressed={follow.value} title={l.followHint} onClick={() => (follow.value = !follow.value)}>
           {l.follow}

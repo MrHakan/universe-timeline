@@ -1,11 +1,13 @@
 import { batch, computed, effect, signal } from '@preact/signals';
+import { Cosmos } from '../sim/cosmos';
 import type { Settings } from '../sim/galaxy';
+import { baseOf, galaxyName, memberOf } from '../sim/universe';
 import { decodeRecipe, DEFAULTS, encodeRecipe, ENGINE_VERSION, Timeline, type Recipe } from '../sim/timeline';
 import { tickOf, TPY, YEAR0, yearOf, type ActType, type Civ, type Ev } from '../sim/types';
 import { en } from '../text/en';
 import type { Source } from '../text/piece';
 import { tr } from '../text/tr';
-import type { Overlay, ViewName } from '../view/galaxy-view';
+import type { Depth, Overlay, ViewName } from '../view/galaxy-view';
 
 export type Chosen = { k: 'civ'; id: number } | { k: 'sys'; id: number } | { k: 'ev'; id: number } | { k: 'faith'; id: number };
 export type Tab = 'chronicle' | 'powers' | 'timelines';
@@ -53,6 +55,12 @@ export const playing = signal(false);
 export const speed = signal(0);
 export const overlay = signal<Overlay>('rule');
 export const view = signal<ViewName>('map');
+/** How far in we are, which star we are inside, and which of its worlds we are looking at. */
+export const layer = signal<Depth>('galaxy');
+export const inside = signal(-1);
+export const planet = signal(-1);
+/** The galaxy being looked at and its neighbours. */
+export const cosmos = signal<Cosmos>(null as unknown as Cosmos);
 export const follow = signal(false);
 export const chosen = signal<Chosen[]>([]);
 export const tab = signal<Tab>('chronicle');
@@ -127,6 +135,53 @@ export const focusFaith = computed(() => {
   return c?.k === 'faith' ? c.id : -1;
 });
 
+// ------------------------------------------------------------------ the universe
+
+/** Galaxies already visited, with every branch of their histories. */
+const visited = new Map<string, { lines: Timeline[]; active: Timeline }>();
+/** The same, from a saved file, until somebody goes there again. */
+const asleep = new Map<string, Saved>();
+
+/** Somebody may arrive by a link to a neighbour. Then the first galaxy is the one its seed names. */
+const homeOf = (s: Settings): Settings => (memberOf(s.seed) ? { ...DEFAULTS, seed: baseOf(s.seed) } : s);
+const settle = (t: Timeline, home = homeOf(t.world.settings)): void => {
+  const c = cosmos.peek();
+  if (!c || JSON.stringify(c.first) !== JSON.stringify(home)) {
+    visited.clear();
+    asleep.clear();
+    cosmos.value = new Cosmos(home);
+  }
+  cosmos.value.adopt(t);
+};
+effect(() => {
+  const t = active.value;
+  if (t && cosmos.value && baseOf(t.world.settings.seed) === baseOf(cosmos.value.first.seed)) cosmos.value.adopt(t);
+});
+
+export const galaxyNameOf = (t: Timeline): string => galaxyName(t.world.settings.seed);
+
+/** Go to another galaxy of the same universe. The year stays what it is. */
+export const enter = (k: number): void => {
+  const c = cosmos.value;
+  const from = active.value;
+  if (memberOf(from.world.settings.seed) === k) return;
+  visited.set(from.world.settings.seed, { lines: lines.value, active: from });
+  const seed = c.settings[k]!.seed;
+  const slept = asleep.get(seed);
+  const known = visited.get(seed) ?? (slept && build(slept)) ?? null;
+  asleep.delete(seed);
+  const t = known?.active ?? adopt(c.line(k));
+  t.advance(tick.value);
+  batch(() => {
+    clear();
+    caption.value = null;
+    lines.value = known?.lines ?? [t];
+    active.value = t;
+    grown.value++;
+  });
+  remember();
+};
+
 // ------------------------------------------------------------------ timelines
 
 let ids = 0;
@@ -185,6 +240,7 @@ export const start = (settings: Settings): Timeline => {
   const t = adopt(new Timeline({ settings, acts: [] }));
   batch(() => {
     clear();
+    settle(t, settings);
     lines.value = [t];
     active.value = t;
     tick.value = 0;
@@ -206,6 +262,7 @@ const rebuild = (r: Recipe, upTo: number): void => {
     t.forkEvent = t.log.findIndex((e) => e.kind === 'act');
   }
   batch(() => {
+    settle(t);
     lines.value = t === base ? [base] : [base, t];
     active.value = t;
     tick.value = upTo;
@@ -216,34 +273,56 @@ const rebuild = (r: Recipe, upTo: number): void => {
 interface Saved {
   v: number;
   at: number;
+  /** The first galaxy of the universe, and those neighbours in whose history somebody intervened. */
+  home?: Settings;
+  others?: Saved[];
   active: number;
   lines: { recipe: Recipe; head: number; base: number; forkAt: number }[];
 }
 
-const snapshot = (): Saved => ({
+const pack = (all: Timeline[], now: Timeline): Saved => ({
   v: ENGINE_VERSION,
   at: tick.value,
-  active: lines.value.indexOf(active.value),
-  lines: lines.value.map((t) => ({ recipe: t.recipe, head: t.head, base: t.forkOf ? lines.value.indexOf(t.forkOf) : -1, forkAt: t.forkAt })),
+  active: all.indexOf(now),
+  lines: all.map((t) => ({ recipe: t.recipe, head: t.head, base: t.forkOf ? all.indexOf(t.forkOf) : -1, forkAt: t.forkAt })),
 });
+const snapshot = (): Saved => {
+  const here = active.value.world.settings.seed;
+  const others = [...visited].filter(([seed, x]) => seed !== here && x.lines.some((t) => t.recipe.acts.length)).map(([, x]) => pack(x.lines, x.active));
+  return { ...pack(lines.value, active.value), home: cosmos.value.first, others: [...others, ...asleep.values()] };
+};
 
-const restore = (s: Saved): boolean => {
-  if (s?.v !== ENGINE_VERSION || !Array.isArray(s.lines) || !s.lines.length) return false;
+const build = (s: Saved): { lines: Timeline[]; active: Timeline } | null => {
+  if (s?.v !== ENGINE_VERSION || !Array.isArray(s.lines) || !s.lines.length) return null;
   const out: Timeline[] = [];
   for (const l of s.lines.slice(0, 24)) {
     // Go through the link format, which checks every value.
     const r = decodeRecipe(encodeRecipe(l.recipe))?.recipe;
-    if (!r) return false;
+    if (!r) return null;
     const base = l.base >= 0 ? out[l.base] : undefined;
     const t = adopt(base ? new Timeline(r, { base, at: Math.min(l.forkAt, base.head), world: base.world }) : new Timeline(r));
     t.advance(Math.min(60000, Math.max(0, l.head | 0)));
     if (base) t.forkEvent = t.log.findIndex((e) => e.kind === 'act' && e.t > t.forkAt);
     out.push(t);
   }
+  return { lines: out, active: out[s.active] ?? out[0]! };
+};
+
+const restore = (s: Saved): boolean => {
+  const x = build(s);
+  if (!x) return false;
+  // Check the first galaxy the same way as everything else that comes from outside.
+  const home = s.home && decodeRecipe(encodeRecipe({ settings: s.home, acts: [] }))?.recipe.settings;
+  const mine = x.active.world.settings;
   batch(() => {
     clear();
-    lines.value = out;
-    active.value = out[s.active] ?? out[0]!;
+    settle(x.active, home && baseOf(home.seed) === baseOf(mine.seed) && !memberOf(home.seed) ? home : homeOf(mine));
+    for (const o of Array.isArray(s.others) ? s.others.slice(0, 20) : []) {
+      const seed = o?.lines?.[0]?.recipe?.settings?.seed;
+      if (typeof seed === 'string' && baseOf(seed) === baseOf(mine.seed)) asleep.set(seed, o);
+    }
+    lines.value = x.lines;
+    active.value = x.active;
     tick.value = Math.max(0, Math.min(s.at | 0, active.value.head));
     grown.value++;
   });

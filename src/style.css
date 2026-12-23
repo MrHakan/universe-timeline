@@ -72,6 +72,19 @@ small { font-size: inherit; }
 .node.last i { width: 19px; height: 19px; margin: -9.5px; }
 .node.last span { font-size: 17px; font-weight: 700; }
 
+/* the way from the universe down to one world */
+.where { pointer-events: auto; display: flex; flex-wrap: wrap; margin-top: 9px; font-weight: 700; line-height: 1.2; -webkit-text-stroke-width: 4px; }
+.where > * { padding: 2px 0; }
+.where > :not(:last-child)::after { content: '›'; margin: 0 7px; color: var(--soft); display: inline-block; font-weight: 400; }
+.where button { color: var(--soft); }
+.where button:hover { color: var(--paper); text-decoration: underline; text-underline-offset: 3px; }
+.veil { position: absolute; inset: 0; background: var(--ground); opacity: 0; pointer-events: none; }
+.tag { text-align: center; line-height: 1.12; -webkit-text-stroke: 4px var(--ground); paint-order: stroke fill; }
+.tag b { display: block; font: 700 15px/1.15 var(--display); font-stretch: 87.5%; }
+.tag em { display: block; color: var(--soft); font-size: 15px; }
+.tag.on b, .tag.work b { color: var(--signal); }
+.tag.universe b { font-size: 17px; }
+
 /* ---- controls ---- */
 .toolbar { grid-area: tools; display: flex; gap: 14px; align-items: center; background: var(--deep); padding: 7px 14px 7px 10px; overflow-x: auto; scrollbar-width: none; }
 .toolbar::-webkit-scrollbar { display: none; }
@@ -244,6 +257,21 @@ article h3, .compare h3 { font: 700 16px/1.2 var(--display); font-stretch: 87.5%
 .reigns span { grid-column: 1 / -1; line-height: 1.25; }
 .worlds { background: var(--deeper); }
 .worlds svg { display: block; width: 100%; overflow: hidden; }
+.worlds p strong { margin-left: auto; }
+.worlds p em { flex-basis: 100%; line-height: 1.28; margin-top: 2px; }
+.worlds > button { display: block; width: 100%; padding: 9px 13px 11px; background: var(--raise); font-weight: 700; }
+.worlds > button:hover { background: var(--line); }
+.enter { display: block; width: calc(100% + 40px); margin: 0 -20px; padding: 11px 20px 12px; }
+.galaxies { padding-top: 12px; }
+.galaxies .hint { margin-bottom: 8px; }
+.galaxy { display: grid; grid-template-columns: 66px 1fr; column-gap: 14px; width: calc(100% + 16px); margin: 0 -8px; padding: 9px 8px; align-content: center; }
+.galaxy:hover { background: var(--ground); }
+.galaxy canvas { grid-row: 1 / span 3; width: 66px; height: 66px; align-self: center; }
+.galaxy b { font: 700 18px/1.2 var(--display); font-stretch: 87.5%; align-self: end; }
+.galaxy span, .galaxy small { color: var(--soft); line-height: 1.25; }
+.galaxy .swatch { margin-right: 6px; vertical-align: -1px; }
+.galaxy span em { color: var(--signal); margin-left: 10px; }
+.tabs h2 { font: 700 17px/1 var(--display); font-stretch: 87.5%; padding: 10px 0 12px; border-bottom: 3px solid var(--signal); margin-bottom: -1px; }
 .world { cursor: pointer; }
 .world:focus-visible { outline: none; }
 .world.on rect, .world:focus-visible rect { fill: var(--ground); }
@@ -295,11 +323,17 @@ kbd { font: 600 15px/1 var(--display); font-stretch: 87.5%; }
 @media (min-width: 861px) {
   .toolbar .wide { position: sticky; right: 0; box-shadow: -8px 0 0 var(--deep), 14px 0 0 var(--deep); }
 }
-@media (min-width: 861px) and (max-width: 1430px) {
+@media (min-width: 861px) and (max-width: 1600px) {
   .toolbar { gap: 9px; }
   .pills button { padding-inline: 8.5px; }
   .toolbar .wide { padding-inline: 11px; }
   .latest { width: 28px; margin-left: -7px; }
+}
+
+@media (min-width: 861px) and (max-width: 1340px) {
+  .toolbar { gap: 6px; padding-inline: 8px; }
+  .pills button { padding-inline: 5.5px; }
+  .toolbar .wide { padding-inline: 8px; box-shadow: -6px 0 0 var(--deep), 14px 0 0 var(--deep); }
 }
 
 /* ---- narrow: galaxy on top, reading below ---- */
@@ -311,6 +345,10 @@ kbd { font: 600 15px/1 var(--display); font-stretch: 87.5%; }
   .heading .year { font-size: 58px; margin: 8px 0 6px -2px; }
   .heading .era { font-size: 16px; max-width: 128px; }
   .heading .status { display: none; }
+  .where { margin-top: 6px; font-size: 14.5px; }
+  .tag b, .tag.universe b { font-size: 13px; }
+  .tag em { font-size: 13px; }
+  .enter { width: calc(100% + 28px); margin-inline: -14px; padding-inline: 14px; }
   .caption { left: 10px; right: 10px; bottom: 10px; max-width: none; padding: 9px 13px 10px; }
   .caption strong { font-size: 17.5px; }
   .caption.imp5 strong { font-size: 20px; }

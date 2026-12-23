@@ -8,15 +8,17 @@ import { inkOf, INKDARK } from '../view/palette';
 import { CivLink, Icon, inkFill, plain, Rich } from './bits';
 import { CivCard, EventCard, StarCard } from './Cards';
 import { Emblem, FaithCard } from './Lore';
+import { Universe } from './Universe';
 import {
-  active, back, choose, chosen, current, drop, go, grown, L, least, lines, link, modal, nameOfLine, openFile, playing, remember, save, say, seek, setLang, slow, sourceOf, state, tab, tick, type Tab,
+  active, back, choose, chosen, current, drop, go, grown, L, layer, least, lines, link, modal, nameOfLine, openFile, playing, remember, save, say, seek, setLang, slow, sourceOf, state, tab, tick, type Tab,
 } from './store';
 
 export function Panel(): JSX.Element {
   const l = L.value.ui;
   const c = current.value;
   const body = useRef<HTMLDivElement>(null);
-  const key = c ? `${c.k}${c.id}` : tab.value;
+  const outside = layer.value === 'universe';
+  const key = c ? `${c.k}${c.id}` : outside ? 'universe' : tab.value;
   useLayoutEffect(() => {
     if (c && body.current) body.current.scrollTop = 0;
   }, [key]);
@@ -45,6 +47,8 @@ export function Panel(): JSX.Element {
             {chosen.value.length > 1 ? l.back : tabs.find((t) => t[0] === tab.value)![1]}
           </button>
         </div>
+      ) : outside ? (
+        <div class="tabs"><h2>{L.value.lore.ui.universe}</h2></div>
       ) : (
         <div class="tabs" role="tablist">
           {tabs.map(([id, text]) => (
@@ -55,8 +59,8 @@ export function Panel(): JSX.Element {
           ))}
         </div>
       )}
-      <div class={`scroll ${c ? 'card' : tab.value}`} ref={body} key={key}>
-        {c?.k === 'civ' ? <CivCard id={c.id} /> : c?.k === 'sys' ? <StarCard id={c.id} /> : c?.k === 'ev' ? <EventCard id={c.id} /> : c?.k === 'faith' ? <FaithCard id={c.id} /> : tab.value === 'chronicle' ? <Chronicle /> : tab.value === 'powers' ? <Powers /> : <Timelines />}
+      <div class={`scroll ${c ? 'card' : outside ? 'universe' : tab.value}`} ref={body} key={key}>
+        {c?.k === 'civ' ? <CivCard id={c.id} /> : c?.k === 'sys' ? <StarCard id={c.id} /> : c?.k === 'ev' ? <EventCard id={c.id} /> : c?.k === 'faith' ? <FaithCard id={c.id} /> : outside ? <Universe /> : tab.value === 'chronicle' ? <Chronicle /> : tab.value === 'powers' ? <Powers /> : <Timelines />}
       </div>
     </aside>
   );

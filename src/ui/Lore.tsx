@@ -2,13 +2,14 @@ import { useSignal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { reignsOf, warOf, type WarStory } from '../lore/deeds';
 import { emblemOf } from '../lore/emblem';
-import { bodyOf, customOf, leaningOf, peopleOf, practiceOf, tenetOf } from '../lore/people';
-import { planetsOf, roman, spread, type Planet } from '../lore/planets';
+import { bodyOf, customOf, leaningOf, peopleOf, practiceOf, styleOf, tenetOf } from '../lore/people';
+import { levelOf, planetsOf, spread, worldNames, type Planet } from '../lore/planets';
 import { TPY, yearOf, type Civ, type Ev } from '../sim/types';
 import { INKDARK, inkOf, mixHex, PAPER, STAR_TINT } from '../view/palette';
 import { CivLink, Fact, inkFill } from './bits';
 import { Row, jump } from './Panel';
-import { active, choose, L, slow, state } from './store';
+import { visit } from './Stage';
+import { active, choose, inside, L, noGl, planet, slow, state } from './store';
 
 export function Emblem({ civ, size }: { civ: Civ; size: number }): JSX.Element {
   const e = emblemOf(civ);
@@ -31,7 +32,7 @@ export function People({ id }: { id: number }): JSX.Element {
     <section>
       <h3>{l.lore.ui.people}</h3>
       <p class="prose">
-        {l.lore.people(p.root, l.lore.bodies[bodyOf(p)]!)} {l.lore.customs[customOf(p)]} {l.lore.leanings[leaningOf(c.ethos)]}
+        {l.lore.people(p.root, l.lore.bodies[bodyOf(p)]!)} {l.lore.customs[customOf(p)]} {l.lore.styles[styleOf(civs, id)]} {l.lore.leanings[leaningOf(c.ethos)]}
       </p>
       {p.root !== c.root && <p class="kin">{l.lore.ui.descended}: <CivLink id={p.id} /></p>}
     </section>
@@ -82,15 +83,20 @@ export function Worlds({ id }: { id: number }): JSX.Element {
   const { s } = state.value;
   const g = t.world.galaxy.stars[id]!;
   const ps = planetsOf(t.world.seed, id, g);
-  const pick = useSignal(-1);
+  // Inside the system, the card and the picture show the same world.
+  const there = inside.value === id;
+  const mine = useSignal(-1);
+  const pick = there ? planet : mine;
   const own = s.owner[id]!;
   const c = own >= 0 && s.civs[own]!.origin !== 'blight' ? s.civs[own]! : null;
   const people = c ? spread(ps, s.pop[id]!, c.tech) : ps.map(() => 0);
   const at = pick.value >= 0 && pick.value < ps.length ? pick.value : ps.findIndex((p) => p.main);
   const base = s.name[id] || g.code;
-  let k = 0;
-  const names = ps.map((p) => (p.type === 'belt' ? '' : `${base} ${roman(++k)}`));
+  const names = worldNames(ps, base);
   const p = ps[at]!;
+  const level = c ? levelOf(p, people[at]!, s.dev[id]!, c.tech) : 0;
+  const broken = level === 0 && s.ruin[id]! > 0.25 && p.type !== 'giant' && p.type !== 'ringed' && p.type !== 'belt';
+  const lost = own >= 0 && !c;
   const W = 340;
   const step = (W - 66) / ps.length;
   return (
@@ -129,8 +135,11 @@ export function Worlds({ id }: { id: number }): JSX.Element {
         <p>
           <b>{names[at] || l.lore.planets[p.type]}</b>
           <span>{[names[at] ? l.lore.planets[p.type] : '', p.type === 'belt' ? '' : l.lore.moons(p.moons)].filter(Boolean).join(', ')}</span>
-          <span>{people[at]! > 0.004 ? l.people(people[at]!) : l.lore.uninhabited}</span>
+          {people[at]! > 0.004 && <span>{l.people(people[at]!)}</span>}
+          <strong>{lost ? l.lore.ui.overrun : broken ? l.lore.ui.inRuins : p.type === 'belt' ? l.lore.ui.mines[level] : l.lore.levels[level]}</strong>
+          {!lost && !broken && <em>{p.type === 'belt' && level ? l.lore.ui.minesText : l.lore.levelText[level]}{level > 1 && c && p.type !== 'belt' ? ` ${l.lore.styles[styleOf(s.civs, own)]}` : ''}</em>}
         </p>
+        {!noGl.value && (there && planet.value >= 0 ? <button type="button" onClick={() => (planet.value = -1)}>{l.lore.ui.stepBack}</button> : <button type="button" onClick={() => visit(id, at)}>{l.lore.ui.closer}</button>)}
       </div>
     </section>
   );

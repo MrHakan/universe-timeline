@@ -1,13 +1,16 @@
-import { useSignal } from '@preact/signals';
+import { batch, effect, useSignal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { Strip } from '../chart/strip';
 import { TPY, yearOf, type EraType } from '../sim/types';
-import { GalaxyView, type Pick } from '../view/galaxy-view';
+import { planetsOf, worldNames, type Level } from '../lore/planets';
+import { galaxyName, GALAXIES } from '../sim/universe';
+import type { WorkType } from '../sim/types';
+import { GalaxyView, type Named, type Pick } from '../view/galaxy-view';
 import { forgetMeasures } from '../view/lettering';
 import { Rich, Swatch } from './bits';
 import {
-  active, caption, choose, chosen, clear, current, focus, focusFaith, follow, L, modal, noGl, opening, overlay, playing, remember, seek, slow, sourceOf, speed, SPEEDS, state, still, tick, tracing, view, year,
+  active, caption, choose, chosen, clear, cosmos, current, enter, focus, focusFaith, follow, galaxyNameOf, inside, L, layer, modal, noGl, opening, overlay, planet, playing, remember, seek, slow, sourceOf, speed, SPEEDS, state, still, tick, tracing, view, year,
 } from './store';
 
 /** The one 3D view and the one strip. They live as long as the page, outside the component tree's updates. */
@@ -26,6 +29,7 @@ export const openStage = (at: number): void => {
   caption.value = null;
   seek(at);
   requestAnimationFrame(room);
+  galaxy?.home();
   galaxy?.preset(view.value, 0);
 };
 
@@ -51,12 +55,12 @@ export const skipOpening = (): void => {
 
 export function Stage(): JSX.Element {
   const host = useRef<HTMLDivElement>(null);
-  const layer = useRef<HTMLDivElement>(null);
+  const names = useRef<HTMLDivElement>(null);
   const tip = useSignal<Pick | null>(null);
 
   useEffect(() => {
     try {
-      galaxy = new GalaxyView(host.current!, layer.current!, {
+      galaxy = new GalaxyView(host.current!, names.current!, {
         pick(p) {
           if (opening.value) return skipOpening();
           if (!p) return clear();
@@ -74,6 +78,7 @@ export function Stage(): JSX.Element {
             if (overlay.value === 'faith' && f >= 0) choose({ k: 'faith', id: f });
             else choose({ k: 'civ', id: o });
           }
+          else if (current.value?.k === 'sys' && current.value.id === p.star) galaxy!.enterSystem(p.star);
           else choose({ k: 'sys', id: p.star });
         },
         hover(p) {
@@ -84,7 +89,23 @@ export function Stage(): JSX.Element {
           follow.value = false;
           if (opening.value) skipOpening();
         },
+        depth(d, star) {
+          batch(() => {
+            layer.value = d;
+            inside.value = d === 'system' ? star : -1;
+            planet.value = -1;
+            if (d === 'system') choose({ k: 'sys', id: star });
+            if (d === 'universe') clear();
+          });
+          tip.value = null;
+        },
+        planet(k) {
+          planet.value = k;
+          if (k >= 0) choose({ k: 'sys', id: inside.value });
+        },
+        galaxy: enter,
       });
+      if (import.meta.env.DEV) (window as unknown as { galaxy: GalaxyView }).galaxy = galaxy;
       galaxy.still = still;
     } catch {
       noGl.value = true;
@@ -92,13 +113,15 @@ export function Stage(): JSX.Element {
     const fit = () => {
       galaxy?.resize();
       room();
-      if (!opening.value && !chosen.value.length) galaxy?.preset(view.value, 0);
+      if (!opening.value && !chosen.value.length && layer.value === 'galaxy') galaxy?.preset(view.value, 0);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(host.current!);
     const stop = run();
+    const look = effect(() => galaxy?.focusPlanet(planet.value));
     return () => {
       stop();
+      look();
       ro.disconnect();
       galaxy?.dispose();
       galaxy = null;
@@ -108,7 +131,7 @@ export function Stage(): JSX.Element {
   return (
     <div class="stage">
       <div class="canvas" ref={host} />
-      <div class="layer" ref={layer} aria-hidden="true" />
+      <div class="layer" ref={names} aria-hidden="true" />
       <Heading />
       <Caption />
       <Tip at={tip.value} />
@@ -130,13 +153,57 @@ function Heading(): JSX.Element {
   return (
     <header class="heading">
       <h1>{l.ui.title}</h1>
+      <Where />
       <p class="year" aria-live="off">{year.value}</p>
-      <p class="era">{l.era(s.era.type, s.era.civs.map((i) => t.now.civs[i]!), s.era.n)}</p>
-      <p class="status">
-        {l.ui.livePowers(s.live.length)}, {l.ui.warsNow(s.wars.length)}
-      </p>
+      {layer.value === 'universe' ? (
+        <p class="era">{l.lore.ui.galaxies(GALAXIES)}</p>
+      ) : layer.value === 'system' ? (
+        <Here star={inside.value} />
+      ) : (
+        <>
+          <p class="era">{l.era(s.era.type, s.era.civs.map((i) => t.now.civs[i]!), s.era.n)}</p>
+          <p class="status">
+            {l.ui.livePowers(s.live.length)}, {l.ui.warsNow(s.wars.length)}
+          </p>
+        </>
+      )}
       {t.forkOf && <p class="fork">{l.ui.whatIf(yearOf(t.forkAt))}</p>}
     </header>
+  );
+}
+
+const starName = (star: number): string => state.value.s.name[star] || active.value.world.galaxy.stars[star]!.code;
+const namesIn = (star: number): string[] => worldNames(planetsOf(active.value.world.seed, star, active.value.world.galaxy.stars[star]!), starName(star));
+
+/** The way from the whole universe down to here. Every step but the last leads back out. */
+function Where(): JSX.Element | null {
+  const l = L.value;
+  if (noGl.value || opening.value) return null;
+  const at = layer.value;
+  const k = planet.value;
+  const steps: { text: string; go?: () => void }[] = [{ text: l.lore.ui.universe, go: at === 'universe' ? undefined : toUniverse }];
+  if (at !== 'universe') steps.push({ text: galaxyNameOf(active.value), go: at === 'galaxy' ? undefined : leaveSystem });
+  if (at === 'system') {
+    steps.push({ text: starName(inside.value), go: k < 0 ? undefined : () => (planet.value = -1) });
+    if (k >= 0) steps.push({ text: namesIn(inside.value)[k] || l.lore.planets.belt });
+  }
+  return (
+    <nav class="where" aria-label={l.lore.ui.where}>
+      {steps.map((s, i) => (s.go ? <button key={i} type="button" onClick={s.go}>{s.text}</button> : <span key={i} aria-current="location">{s.text}</span>))}
+    </nav>
+  );
+}
+
+function Here({ star }: { star: number }): JSX.Element {
+  const l = L.value;
+  const { s } = state.value;
+  const o = s.owner[star]!;
+  const c = o >= 0 ? s.civs[o]! : null;
+  return (
+    <>
+      <p class="era">{planet.value >= 0 ? namesIn(star)[planet.value] || l.lore.planets.belt : starName(star)}</p>
+      <p class="status">{c ? (c.origin === 'blight' ? l.lore.ui.overrun : `${l.root(c)}, ${l.people(s.pop[star]!)}`) : l.ui.unclaimed}</p>
+    </>
   );
 }
 
@@ -145,7 +212,7 @@ function Caption(): JSX.Element | null {
   const open = current.value;
   if (!c || tracing.value >= 0 || (open?.k === 'ev' && open.id === c.e.id)) return null;
   const t = active.value;
-  if (t.log[c.e.id] !== c.e) return null;
+  if (t.log[c.e.id] !== c.e || layer.value === 'universe' || (layer.value === 'system' && c.e.sys !== inside.value)) return null;
   const told = L.value.event(c.e, sourceOf(t));
   return (
     <button type="button" class={`caption imp${c.e.imp}`} key={c.n} onClick={() => choose({ k: 'ev', id: c.e.id })}>
@@ -161,7 +228,7 @@ function Caption(): JSX.Element | null {
 }
 
 function Tip({ at }: { at: Pick | null }): JSX.Element | null {
-  if (!at || opening.value) return null;
+  if (!at || opening.value || layer.value !== 'galaxy') return null;
   const t = active.value;
   const s = t.stateAt(at.tick);
   const o = s.owner[at.star]!;
@@ -204,12 +271,12 @@ const news = (from: number, to: number, now: number): void => {
   if (best && (best.imp >= 5 ? quiet > 1400 : best.imp >= 4 ? quiet > (k > 1 ? 2400 : 3200) : quiet > (k > 1 ? 7000 : 4800))) {
     lastCaption = now;
     caption.value = { e: best, n: (caption.peek()?.n ?? 0) + 1 };
-    if (follow.peek() && best.sys >= 0 && galaxy && now - lastMove > 3600) {
+    if (follow.peek() && layer.peek() === 'galaxy' && best.sys >= 0 && galaxy && now - lastMove > 3600) {
       lastMove = now;
       roaming = true;
       galaxy.look(best.sys, best.imp >= 5 ? 210 : 130, 1500);
     }
-  } else if (roaming && follow.peek() && now - lastMove > 8000) {
+  } else if (roaming && follow.peek() && layer.peek() === 'galaxy' && now - lastMove > 8000) {
     roaming = false;
     galaxy?.preset(view.peek(), 1800);
   }
@@ -261,7 +328,7 @@ const run = (): (() => void) => {
     const l = L.peek();
     if (galaxy) {
       galaxy.load(t);
-      galaxy.show({ timeline: t, tick: at, state: t.stateAt(at), overlay: overlay.peek(), civ: focus.peek(), faith: focusFaith.peek(), star: current.peek()?.k === 'sys' ? current.peek()!.id : -1, playing: playing.peek() || opening.peek(), nameOf: nameOf(l) });
+      galaxy.show({ timeline: t, tick: at, state: t.stateAt(at), overlay: overlay.peek(), civ: focus.peek(), faith: focusFaith.peek(), star: current.peek()?.k === 'sys' ? current.peek()!.id : -1, playing: playing.peek() || opening.peek(), nameOf: nameOf(l), planet: planet.peek(), cosmos: cosmos.peek(), worldName, workName: (w) => L.peek().work(w as WorkType), galaxyName: galaxyLabel });
       galaxy.frame(ms);
     }
     if (strip && now - stripAt > (opening.peek() ? 50 : 90)) {
@@ -278,6 +345,37 @@ const nameOf = (l: { root(c: never): string }): ((c: number) => string) => {
   let f = byLang.get(l);
   if (!f) byLang.set(l, (f = (c) => l.root(active.peek().now.civs[c]! as never)));
   return f;
+};
+
+const worldKey = { key: '', out: [] as Named[] };
+/** What to write under a world. Asked for on every frame, so remembered until something changes. */
+const worldName = (star: number, k: number, level: Level): Named => {
+  const t = active.peek();
+  const l = L.peek();
+  const s = t.stateAt(tick.peek());
+  const base = s.name[star] || t.world.galaxy.stars[star]!.code;
+  const key = `${t.world.seed}|${star}|${base}|${l.code}`;
+  if (worldKey.key !== key) {
+    worldKey.key = key;
+    const ps = planetsOf(t.world.seed, star, t.world.galaxy.stars[star]!);
+    const names = worldNames(ps, base);
+    worldKey.out = ps.flatMap((p, i) => l.lore.levels.map((x, n) => ({ title: names[i] || l.lore.planets[p.type], sub: n ? (p.type === 'belt' ? (l.lore.ui.mines[n] ?? x) : x) : names[i] ? l.lore.planets[p.type] : '' })));
+  }
+  return worldKey.out[k * L.peek().lore.levels.length + level] ?? { title: '', sub: '' };
+};
+
+const labels: { key: string; text: Named }[] = [];
+const galaxyLabel = (k: number): Named => {
+  const l = L.peek();
+  const t = cosmos.peek().lines[k];
+  const y = t ? Math.floor(Math.min(tick.peek(), t.head) / TPY) : -1;
+  const known = !!t && t.head >= tick.peek();
+  const key = `${t?.world.seed}|${t?.id}|${y}|${known}|${l.code}`;
+  if (labels[k]?.key !== key) {
+    const p = t?.power[y];
+    labels[k] = { key, text: { title: galaxyName(cosmos.peek().settings[k]!.seed), sub: !known ? '…' : p?.ids.length ? l.ui.livePowers(p.ids.length) : l.lore.ui.empty } };
+  }
+  return labels[k]!.text;
 };
 
 let stripLang = '';
@@ -301,6 +399,15 @@ export const lettersReady = (): void => {
   galaxy?.stir();
 };
 
+export const toUniverse = (): void => {
+  if (opening.value) skipOpening();
+  tracing.value = -1;
+  galaxy?.toUniverse();
+};
+export const leaveSystem = (): void => galaxy?.leaveSystem();
+export const visit = (star: number, k = -1): void => galaxy?.enterSystem(star, k);
+export const visitGalaxy = (k: number): void => galaxy?.enterGalaxy(k);
+
 export const showView = (v: 'map' | 'core'): void => {
   view.value = v;
   follow.value = false;
@@ -317,6 +424,8 @@ export const onKey = (e: KeyboardEvent): void => {
     if (modal.value) modal.value = null;
     else if (opening.value) skipOpening();
     else if (tracing.value >= 0) tracing.value = -1;
+    else if (planet.value >= 0) planet.value = -1;
+    else if (layer.value === 'system') leaveSystem();
     else clear();
     return;
   }
@@ -344,6 +453,15 @@ export const onKey = (e: KeyboardEvent): void => {
       break;
     case 'm': case 'M':
       showView(view.value === 'map' ? 'core' : 'map');
+      break;
+    case 'u': case 'U':
+      if (layer.value === 'universe') showView(view.value);
+      else toUniverse();
+      break;
+    case 'Enter':
+      // On a button, Enter already means something.
+      if (el.tagName !== 'BODY' || current.value?.k !== 'sys') return;
+      visit(current.value.id);
       break;
     case 'f': case 'F':
       follow.value = !follow.value;

@@ -54,4 +54,43 @@ export const spread = (planets: Planet[], people: number, tech: number): number[
   return w.map((v) => (v / sum) * people);
 };
 
+/**
+ * How far along a world is: 0 untouched, 1 an outpost, 2 a colony, 3 a developed world, 4 a world of great
+ * cities, 5 a single city from pole to pole.
+ */
+export type Level = 0 | 1 | 2 | 3 | 4 | 5;
+export const levelOf = (p: Planet, people: number, dev: number, tech: number): Level => {
+  if (people < 0.004) return 0;
+  // Nobody builds a city on gravel.
+  if (p.type === 'belt') return people < 0.07 ? 1 : dev > 55 ? 3 : 2;
+  const crowd = people * (p.type === 'giant' || p.type === 'ringed' ? 2.5 : 1);
+  const v = crowd < 0.07 ? 1 : crowd < 0.7 ? 2 : crowd < 4.5 ? 3 : 4;
+  if (p.main && v === 4 && dev > 88 && tech > 6) return 5;
+  // Wealth shows: a poor world of the same size has less to look at.
+  return Math.max(1, Math.min(4, v + (dev > 78 ? 1 : dev < 22 ? -1 : 0))) as Level;
+};
+
+/** Colours of a world: four inks per type, chosen by its own tint. */
+export const SKINS: Record<PlanetType, string[][]> = {
+  lava: [['#3a1f2b', '#ff6a2e', '#ffc04a', '#5a2c33'], ['#2b2436', '#ff4f2e', '#ff9d5c', '#463a55'], ['#40202a', '#ffae3d', '#ffe08a', '#63333a']],
+  rock: [['#a7a3b4', '#7d788c', '#c9c5d3', '#5f5a6d'], ['#b49a8a', '#8a7264', '#d3bfb2', '#6b574c'], ['#8f9aa8', '#687382', '#b6c0cc', '#4d5764'], ['#a98f9f', '#7b6575', '#cbb4c4', '#5d4b58']],
+  desert: [['#e6bd6b', '#c98f48', '#f3dda3', '#a06a34'], ['#e09a6a', '#b96b4a', '#f2c49c', '#8e4b36'], ['#d9c58a', '#a88f5a', '#efe4bd', '#7f6a40'], ['#d98fa0', '#a9606f', '#f0bfc8', '#7f4351']],
+  ocean: [['#3f8fd0', '#2a6aa8', '#8ccf9a', '#e6d9a0'], ['#37a3a8', '#237479', '#e6d9a0', '#b99a5a'], ['#5a7fe0', '#3b57b0', '#c7a7e8', '#8d6cbd'], ['#2f7fb0', '#1d557e', '#d9e6a0', '#8aa860']],
+  garden: [['#4a9bd6', '#2f74b0', '#7fc46e', '#d9c58a'], ['#47a8b0', '#2b7a84', '#c98fd0', '#efd9a8'], ['#5f8fe0', '#3f63b8', '#e0a050', '#a8603f'], ['#3f9f9a', '#27706f', '#a6cf5a', '#5f8a45']],
+  ice: [['#dff0fa', '#a9cfe6', '#7fb0d0', '#f7fcff'], ['#e9e6fa', '#bdb3e6', '#9488c8', '#faf8ff'], ['#e0f7ef', '#a8dcc8', '#78b8a2', '#f6fffb']],
+  giant: [['#e0a07a', '#b8705c', '#f3d0ac', '#8f4f48'], ['#8fb3e6', '#5f83c4', '#cfe0f7', '#44609c'], ['#d9c08f', '#a98a5a', '#f1e3c2', '#7d6340'], ['#b89ae0', '#8768b8', '#ddc9f5', '#644a90'], ['#7fc4b8', '#4f948c', '#c2ebe2', '#336a66']],
+  ringed: [['#e9cf97', '#c09a62', '#f6e7c4', '#8f6c3e'], ['#c9d6ea', '#94a6c8', '#e9f0fa', '#6478a0'], ['#e6b0b8', '#b97884', '#f6d8dc', '#8a525e'], ['#a9d0a0', '#74a06c', '#d5ecd0', '#4f7549']],
+  belt: [['#b9aa9a', '#857a70', '#d8ccbf', '#5f574f']],
+};
+export const skinOf = (p: Planet): string[] => {
+  const s = SKINS[p.type];
+  return s[Math.floor(p.tint * s.length) % s.length]!;
+};
+
+/** "Nanu III" and so on. Belts are not counted and have no name of their own. */
+export const worldNames = (planets: Planet[], base: string): string[] => {
+  let k = 0;
+  return planets.map((p) => (p.type === 'belt' ? '' : `${base} ${roman(++k)}`));
+};
+
 export const roman = (n: number): string => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] ?? String(n);

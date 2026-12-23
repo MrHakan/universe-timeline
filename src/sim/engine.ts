@@ -1,3 +1,4 @@
+import { shapeOf } from './universe';
 import { makeGalaxy, type Galaxy, type Settings, type Temper } from './galaxy';
 import { LANGUAGES, makeName, type NameKind } from './names';
 import { clamp, hash, hashText, roll, sq } from './rng';
@@ -45,7 +46,7 @@ const NOWHERE = -1;
 
 export const makeWorld = (settings: Settings): World => {
   const seed = hashText(`${settings.seed}|${settings.stars}|${settings.civs}|${settings.temper}`);
-  return { settings, seed, galaxy: makeGalaxy(seed, settings.stars) };
+  return { settings, seed, galaxy: makeGalaxy(seed, settings.stars, shapeOf(settings.seed)) };
 };
 
 export class Engine {

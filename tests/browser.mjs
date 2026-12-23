@@ -1,6 +1,7 @@
 /**
  * Opens the built site in a real browser and uses it.
  *   npm run build && npm i --no-save playwright && node tests/browser.mjs
+ * Add part of a scenario's name to run only that one.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -28,6 +29,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 
 // Every page draws in 3D without a graphics card here, so only a couple run at a time.
 const check = (name, options, run) => async () => {
+  if (process.argv[2] && !name.includes(process.argv[2])) return;
   const context = await browser.newContext({ locale: 'en-GB', viewport: { width: 1280, height: 800 }, ...options });
   const page = await context.newPage();
   const problems = [];
@@ -142,6 +144,51 @@ const jobs = [
     await p.getByRole('heading', { name: 'How the war went' }).waitFor();
     assert.ok((await p.locator('.front g').count()) > 0);
   }),
+  check('goes from a star down to one of its worlds and back out', {}, async (p) => {
+    await at(p, 2790);
+    const where = () => p.locator('.where').innerText().then((t) => t.split(/\s*\n\s*/).filter(Boolean));
+    await p.getByRole('tab', { name: 'Powers' }).click();
+    await p.locator('.power').first().click();
+    // The capital's card leads into its system.
+    await p.locator('dt', { hasText: /^Capital$/ }).locator('xpath=following-sibling::dd//button').click();
+    await p.getByRole('button', { name: 'Enter this system' }).click();
+    await p.waitForFunction(() => document.querySelectorAll('.where > *').length === 3);
+    await p.waitForFunction(() => [...document.querySelectorAll('.tag.system')].filter((x) => x.style.display !== 'none').length >= 2);
+    await p.locator('.world').first().click();
+    await p.waitForFunction(() => document.querySelectorAll('.where > *').length === 4);
+    assert.match((await where()).at(-1), / I$/);
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => document.querySelectorAll('.where > *').length === 3);
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => document.querySelectorAll('.where > *').length === 2);
+  }),
+  check('visits another galaxy and remembers what was changed there', {}, async (p) => {
+    await at(p, 2500);
+    await p.getByRole('button', { name: 'Universe', exact: true }).first().click();
+    await p.locator('.galaxy').first().waitFor();
+    assert.equal(await p.locator('.galaxy').count(), 13);
+    await p.waitForFunction(() => [...document.querySelectorAll('.galaxy small')].every((x) => !/written/.test(x.textContent)));
+    const name = await p.locator('.galaxy b').nth(2).innerText();
+    await p.locator('.galaxy').nth(2).click();
+    await p.waitForFunction(() => /seed=SOL-2200%7E2/.test(location.hash));
+    assert.match(await p.locator('.where').innerText(), new RegExp(name));
+    assert.equal(await year(p), 2500);
+    await p.getByRole('tab', { name: 'Powers' }).click();
+    await p.locator('.power').first().click();
+    await p.getByRole('button', { name: /Grant a golden age/ }).click();
+    await p.getByText(/You grant/).first().waitFor();
+    await p.locator('.back').click();
+    // Home again, then reload: what was done to the other galaxy still holds.
+    await p.keyboard.press('u');
+    await p.locator('.galaxy').first().waitFor();
+    await p.locator('.galaxy').first().click();
+    await p.waitForFunction(() => /seed=SOL-2200&/.test(location.hash));
+    await p.reload();
+    await p.getByRole('button', { name: 'Universe', exact: true }).first().click();
+    await p.locator('.galaxy').nth(2).waitFor();
+    await p.locator('.galaxy').nth(2).click();
+    await p.waitForFunction(() => /seed=SOL-2200%7E2.*acts=\d+\.golden/.test(location.hash));
+  }),
   check('draws the wall chart and saves it', {}, async (p) => {
     await at(p, 2600);
     await p.getByRole('button', { name: 'Wall chart' }).click();
@@ -163,12 +210,15 @@ const jobs = [
       const [bar, last] = [await p.locator('.toolbar').boundingBox(), await p.getByRole('button', { name: 'Duvar haritası' }).boundingBox()];
       assert.ok(last.x >= bar.x && last.x + last.width <= bar.x + bar.width + 1, `the wall chart button is cut off at ${width}`);
       assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `sideways scrolling at ${width}`);
+      if (width >= 1280) assert.ok((await p.locator('.toolbar .pills').last().boundingBox().then((x) => x.x + x.width)) <= last.x, `controls are hidden behind the wall chart button at ${width}`);
     }
   }),
   check('respects reduced motion', { reducedMotion: 'reduce' }, async (p) => {
     await p.goto(base);
     await p.waitForFunction(() => document.querySelector('.heading .year').textContent === '2800');
     assert.equal(await p.getByRole('button', { name: 'Skip to now' }).count(), 0);
+    await p.keyboard.press('u');
+    await p.waitForFunction(() => document.querySelectorAll('.galaxy').length === 13 && [...document.querySelectorAll('.galaxy small')].every((x) => !/written/.test(x.textContent)));
   }),
 ];
 const results = [];

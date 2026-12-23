@@ -63,6 +63,7 @@ export function App(): JSX.Element {
         void focus.value;
         void active.value;
         void chosen.value;
+        void L.value;
         drawStrip(true);
         theView()?.stir();
       }),
