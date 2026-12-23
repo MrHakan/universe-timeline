@@ -1,0 +1,126 @@
+/**
+ * Opens the built site in a real browser and uses it.
+ *   npm run build && npm i --no-save playwright && node tests/browser.mjs
+ */
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = fileURLToPath(new URL('../dist', import.meta.url));
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const server = createServer(async (q, r) => {
+  // Served from a sub-path, as on GitHub Pages.
+  const path = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/universe-timeline/, '');
+  try {
+    const f = join(root, path === '/' || path === '' ? 'index.html' : path);
+    r.writeHead(200, { 'content-type': types[extname(f)] ?? 'application/octet-stream' }).end(await readFile(f));
+  } catch {
+    r.writeHead(404).end();
+  }
+}).listen(0);
+await new Promise((f) => server.once('listening', f));
+const base = `http://localhost:${server.address().port}/universe-timeline/`;
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+
+const check = async (name, options, run) => {
+  const context = await browser.newContext({ locale: 'en-GB', viewport: { width: 1280, height: 800 }, ...options });
+  const page = await context.newPage();
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+  page.on('response', (r) => r.status() >= 400 && problems.push(`${r.status()} ${r.url()}`));
+  page.setDefaultTimeout(12000);
+  await run(page, context);
+  assert.deepEqual(problems, [], name);
+  await context.close();
+  console.log('ok', name);
+};
+const year = (p) => p.locator('.heading .year').innerText().then(Number);
+const at = async (p, y, seed = 'SOL-2200') => {
+  await p.goto(`${base}#seed=${seed}&year=${y}`);
+  await p.waitForFunction((x) => document.querySelector('.heading .year')?.textContent === String(x), y);
+  await p.locator('.stage canvas').waitFor();
+};
+
+const jobs = [
+  check('opens with a growing galaxy and can be skipped', {}, async (p) => {
+    await p.goto(base);
+    await p.getByRole('button', { name: 'Skip to now' }).click();
+    await p.waitForFunction(() => +document.querySelector('.heading .year').textContent >= 2800);
+    assert.equal(await p.getByRole('button', { name: 'Pause', exact: true }).count(), 1);
+    assert.ok(await p.locator('.stage canvas').count());
+  }),
+  check('restores a link and moves through time', {}, async (p) => {
+    await at(p, 2650);
+    assert.equal(await year(p), 2650);
+    await p.keyboard.press('ArrowLeft');
+    await p.waitForFunction(() => document.querySelector('.heading .year').textContent === '2640');
+    const strip = await p.locator('.strip').boundingBox();
+    await p.mouse.click(strip.x + strip.width / 3, strip.y + 60);
+    await p.waitForFunction(() => +document.querySelector('.heading .year').textContent < 2400);
+    await p.waitForFunction(() => /year=2(2|3)\d\d/.test(location.hash));
+  }),
+  check('splits history, compares it, and remembers both', {}, async (p) => {
+    await at(p, 2700);
+    for (let i = 0; i < 20; i++) await p.keyboard.press('ArrowLeft');
+    await p.waitForFunction(() => document.querySelector('.heading .year').textContent === '2500');
+    await p.getByRole('tab', { name: 'Powers' }).click();
+    await p.locator('.power').nth(1).click();
+    await p.getByRole('button', { name: /Grant a golden age/ }).click();
+    await p.getByText(/You grant/).first().waitFor();
+    await p.locator('.back').click();
+    await p.getByRole('tab', { name: /Timelines/ }).click();
+    assert.equal(await p.locator('.line').count(), 2);
+    await p.locator('.latest').click();
+    await p.getByText(/trace back to it|traces back to it/).waitFor();
+    await p.reload();
+    await p.getByRole('tab', { name: /Timelines/ }).click();
+    assert.equal(await p.locator('.line').count(), 2);
+  }),
+  check('traces the causes of an event', {}, async (p) => {
+    await at(p, 2700);
+    // Find something in the chronicle with a story behind it.
+    const rows = p.locator('.chron .row');
+    const n = await rows.count();
+    let found = false;
+    for (let i = n - 1; i >= 0 && !found; i--) {
+      await rows.nth(i).click();
+      found = (await p.locator('.thread li').count()) > 2;
+      if (!found) await p.locator('.back').click();
+    }
+    assert.ok(found);
+    await p.getByRole('button', { name: 'Trace the causes' }).click();
+    await p.waitForFunction(() => [...document.querySelectorAll('.node')].filter((x) => x.style.display !== 'none').length > 2);
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => [...document.querySelectorAll('.node')].every((x) => x.style.display === 'none'));
+  }),
+  check('draws the wall chart and saves it', {}, async (p) => {
+    await at(p, 2600);
+    await p.getByRole('button', { name: 'Wall chart' }).click();
+    const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download as image' }).click()]);
+    assert.match(file.suggestedFilename(), /SOL-2200-2600\.png/);
+  }),
+  check('works on a phone, in Turkish, without sideways scrolling', { locale: 'tr-TR', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, async (p) => {
+    await at(p, 2600);
+    await p.getByRole('tab', { name: 'Güçler' }).tap();
+    await p.locator('.power').first().tap();
+    await p.getByText('Müdahale et').waitFor();
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.equal(await p.evaluate(() => document.documentElement.lang), 'tr');
+  }),
+  check('respects reduced motion', { reducedMotion: 'reduce' }, async (p) => {
+    await p.goto(base);
+    await p.waitForFunction(() => document.querySelector('.heading .year').textContent === '2800');
+    assert.equal(await p.getByRole('button', { name: 'Skip to now' }).count(), 0);
+  }),
+];
+const results = await Promise.allSettled(jobs);
+await browser.close();
+server.close();
+const failed = results.filter((r) => r.status === 'rejected');
+for (const f of failed) console.error(f.reason);
+process.exit(failed.length ? 1 : 0);

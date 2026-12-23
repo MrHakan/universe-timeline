@@ -101,7 +101,7 @@ const tell = (e: Ev, src: Source): Told => {
         case 'spies':
           return { title: t`${B}, ${a.gen} casuslarını yakaladı`, body: t`Çaldıklarının bir kısmı çoktan yerine ulaşmış.` };
         case 'clash':
-          return { title: t`${A} ile ${B} ${s.loc} ateş açtı`, body: t`İki taraf da ilk kurşunu ötekinin sıktığını söylüyor.` };
+          return { title: t`${A} ile ${B}, ${s.loc} birbirine ateş açtı`, body: t`İki taraf da ilk kurşunu ötekinin sıktığını söylüyor.` };
         case 'traders':
           return { title: t`${A}, ${b.gen} yük gemilerine el koydu`, body: t`Mürettebat evine gönderildi, yük gönderilmedi.` };
         case 'sabotage':
@@ -115,6 +115,8 @@ const tell = (e: Ev, src: Source): Told => {
       }
     case 'war': {
       const why = p.why;
+      // Adını başkentinden alan bir devlet için "Lette ile Lette yüzünden" gibi cümleler çıkmasın.
+      const same = e.civs.slice(0, 2).some((x) => src.civ(x).root === star);
       const helpers = (x: string | number | undefined): Piece[] => String(x ?? '').split(',').filter(Boolean).map((y) => civName(src.civ(+y)).piece);
       const ha = helpers(p.helpA);
       const hb = helpers(p.helpB);
@@ -127,8 +129,8 @@ const tell = (e: Ev, src: Source): Told => {
         : why === 'reclaim' ? t`${A}, ${s.acc} geri almak için savaşa girdi`
         : why === 'faith' ? t`${A}, ${b.dat} kutsal savaş ilan etti`
         : why === 'revenge' ? t`${A} son barışı bozmak için ${b.dat} saldırdı`
-        : why === 'riches' ? t`${A}, ${s.gen} zenginliği için ${b.dat} saldırdı`
-        : why === 'border' ? t`${A} ile ${B} ${S} yüzünden savaşa girdi`
+        : why === 'riches' ? same ? t`${A} zenginliği için ${b.dat} saldırdı` : t`${A}, ${s.gen} zenginliği için ${b.dat} saldırdı`
+        : why === 'border' ? same ? t`${A} ile ${B} sınır yüzünden savaşa girdi` : t`${A} ile ${B}, ${S} yüzünden savaşa girdi`
         : t`${A}, ${b.dat} saldırdı`;
       const reason =
         why === 'reclaim' ? t`Oradakiler kendilerini hep ona ait saydı. `
@@ -338,10 +340,10 @@ export const tr: Tongue = {
     newGalaxy: 'Yeni galaksi', seed: 'Tohum', seedHint: 'Aynı tohum her zaman aynı hikâyeyi anlatır.', random: 'Benim için seç', stars: 'Yıldız', civs: 'İlk uygarlıklar', mood: 'Mizaç',
     moods: { calm: 'Sakin', balanced: 'Dengeli', volatile: 'Çalkantılı', chaos: 'Kaos' },
     begin: 'Başlat', beginNote: 'Şu anki zaman çizgilerin bağlantıda saklı kalır, yeni galaksiye geçmez.',
-    share: 'Bağlantıyı kopyala', shared: 'Bağlantı kopyalandı. Açan herkes tam olarak bu tarihi görür.', shareFail: 'Kopyalanamadı. Bağlantı adres çubuğunda.',
+    share: 'Paylaş', shared: 'Bağlantı kopyalandı. Açan herkes tam olarak bu tarihi görür.', shareFail: 'Kopyalanamadı. Bağlantı adres çubuğunda.',
     save: 'Dosyaya kaydet', open: 'Dosya aç', saved: 'Kaydedildi', badFile: 'Bu bir zaman çizgisi dosyası değil.', oldFile: 'Bu dosya 1. sürümden kalma. Simülasyonu artık yok, ama tohumu kullanıldı.',
     menu: 'Menü', language: 'English', languageHint: 'İngilizceye geç', help: 'Nasıl çalışır',
-    posterTitle: 'Galaksinin Güç Haritası', posterSub: (seed) => `Bütün uygarlıkların birbirine göre gücü. Tohum: ${seed}.`, posterSave: 'Görsel olarak indir', posterHint: 'Her bant bir uygarlık. Genişliği, o yıl bütün güçteki payı.',
+    posterTitle: 'Galaksiyi Kim Yönetti', posterSub: (seed) => `Bütün uygarlıkların birbirine göre gücü. Tohum: ${seed}.`, posterSave: 'Görsel olarak indir', posterHint: 'Her bant bir uygarlık. Genişliği, o yıl bütün güçteki payı.',
     skip: 'Bugüne atla', opening: 'Tarih yazılıyor',
     copyText: 'Kroniği kopyala', copiedText: 'Kronik kopyalandı',
     noGl: 'Bu tarayıcı galaksiyi 3D çizemiyor. Güç şeridi ve kronik her zamanki gibi çalışıyor.',

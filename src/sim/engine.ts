@@ -224,8 +224,8 @@ export class Engine {
   private makeRuler(c: Civ, salt: number): Ruler {
     const k = hash(c.key, this.s.t, salt, 5);
     const trait = TRAITS[Math.floor(this.roll(D.Ruler, c.key, salt) * TRAITS.length)]!;
-    // Rulers' names may repeat across centuries, as real ones do, so they are not reserved.
-    return { name: makeName(k, c.lang, 'person', new Set()), trait, born: this.s.t - TPY * (28 + Math.floor(this.roll(D.Ruler, c.key, salt + 50) * 24)), since: this.s.t };
+    // Rulers' names may repeat across centuries, as real ones do, but nobody is named exactly like a state.
+    return { name: makeName(k, c.lang, 'person', new Set(this.s.civs.map((x) => x.root))), trait, born: this.s.t - TPY * (28 + Math.floor(this.roll(D.Ruler, c.key, salt + 50) * 24)), since: this.s.t };
   }
 
   private pickInk(near: number[], key: number): number {
@@ -1196,7 +1196,9 @@ export class Engine {
           if (o !== a && o !== b && !join.some((j) => j[0] === o) && this.canJoin(o, b, a) && (this.rel(o, b)?.att ?? 0) < -8 && this.roll(D.Coalition, w.key, o) < 0.5) join.push([o, 0]);
     }
     for (const [o, side] of join) (side ? w.sb : w.sa).push(o);
-    w.great = w.sa.length + w.sb.length >= 5 || (A.share + B.share > 0.5 && A.share > 0.18 && B.share > 0.18);
+    // A war is great when half the galaxy is in it and neither side is a walkover.
+    const sum = (side: number[]) => side.reduce((v, o) => v + this.civ(o).share, 0);
+    w.great = sum(w.sa) + sum(w.sb) > 0.5 && Math.min(sum(w.sa), sum(w.sb)) > 0.15;
     w.ev = this.emit('war', w.great ? 5 : civil ? 2 : 3, sys, [a, b], because, {
       why, n: w.n, great: w.great ? 1 : 0, na: w.sa.length, nb: w.sb.length, ratio: Math.round((A.fleet / Math.max(1, B.fleet)) * 10) / 10, helpA: w.sa.slice(1).join(','), helpB: w.sb.slice(1).join(','),
     });

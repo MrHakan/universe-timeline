@@ -88,6 +88,8 @@ const tell = (e: Ev, src: Source): Told => {
       }
     case 'war': {
       const why = p.why;
+      // A state named after its capital would otherwise be attacked "for the riches of" itself.
+      const same = e.civs.slice(0, 2).some((x) => src.civ(x).root === (e.sys >= 0 ? src.star(e.sys) : ''));
       const helpers = (s: string | number | undefined): Piece[] => String(s ?? '').split(',').filter(Boolean).map((x) => civ(src.civ(+x)));
       const a = helpers(p.helpA);
       const b = helpers(p.helpB);
@@ -100,8 +102,8 @@ const tell = (e: Ev, src: Source): Told => {
         : why === 'reclaim' ? t`${A} goes to war to win back ${S}`
         : why === 'faith' ? t`${A} declares a holy war on ${B}`
         : why === 'revenge' ? t`${A} attacks ${B} to undo the last peace`
-        : why === 'riches' ? t`${A} attacks ${B} for the riches of ${S}`
-        : why === 'border' ? t`${A} and ${B} go to war over ${S}`
+        : why === 'riches' ? same ? t`${A} attacks ${B} for its riches` : t`${A} attacks ${B} for the riches of ${S}`
+        : why === 'border' ? same ? t`${A} and ${B} go to war over their border` : t`${A} and ${B} go to war over ${S}`
         : t`${A} attacks ${B}`;
       const reason =
         why === 'reclaim' ? t`Its people there never stopped calling it home. `
@@ -308,10 +310,10 @@ export const en: Tongue = {
     newGalaxy: 'New galaxy', seed: 'Seed', seedHint: 'The same seed always tells the same story.', random: 'Pick one for me', stars: 'Stars', civs: 'First civilizations', mood: 'Temperament',
     moods: { calm: 'Calm', balanced: 'Balanced', volatile: 'Volatile', chaos: 'Chaos' },
     begin: 'Begin', beginNote: 'Your current timelines stay saved in the link, not in the new galaxy.',
-    share: 'Copy link', shared: 'Link copied. Whoever opens it sees this exact history.', shareFail: 'Could not copy. The link is in the address bar.',
+    share: 'Share', shared: 'Link copied. Whoever opens it sees this exact history.', shareFail: 'Could not copy. The link is in the address bar.',
     save: 'Save to file', open: 'Open file', saved: 'Saved', badFile: 'This is not a timeline file.', oldFile: 'This file is from version 1. Its simulation no longer exists, but its seed has been used.',
     menu: 'Menu', language: 'Türkçe', languageHint: 'Switch to Turkish', help: 'How it works',
-    posterTitle: 'The Histomap of the Galaxy', posterSub: (seed: string) => `Relative power of all civilizations. Seed ${seed}.`, posterSave: 'Download as image', posterHint: 'Each band is a civilization. Its width is its share of all power at the time.',
+    posterTitle: 'Who Ruled the Galaxy', posterSub: (seed: string) => `Relative power of all civilizations. Seed ${seed}.`, posterSave: 'Download as image', posterHint: 'Each band is a civilization. Its width is its share of all power at the time.',
     skip: 'Skip to now', opening: 'Writing history',
     copyText: 'Copy the chronicle', copiedText: 'Chronicle copied',
     noGl: 'This browser cannot draw the galaxy in 3D. The chart and the chronicle work as usual.',
