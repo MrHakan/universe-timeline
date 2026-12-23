@@ -1845,7 +1845,7 @@ export class Engine {
       for (let i = 0; i < this.n; i++) {
         if (s.owner[i]! < 0) continue;
         let d = 0;
-        for (const c of willing) d += Math.sqrt((this.g.stars[i]!.x - this.g.stars[this.civ(c).capital]!.x) ** 2 + (this.g.stars[i]!.z - this.g.stars[this.civ(c).capital]!.z) ** 2);
+        for (const c of willing) d += Math.sqrt(sq(this.g.stars[i]!.x - this.g.stars[this.civ(c).capital]!.x) + sq(this.g.stars[i]!.z - this.g.stars[this.civ(c).capital]!.z));
         if (d < v) {
           v = d;
           seat = i;
