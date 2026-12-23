@@ -285,12 +285,14 @@ function Compare({ t }: { t: Timeline }): JSX.Element {
   const onlyA = [...A].filter(([k]) => !B.has(k)).map(([, c]) => c);
   const onlyB = [...B].filter(([k]) => !A.has(k)).map(([, c]) => c);
   const n = at > t.forkAt ? t.aftermath(t.forkEvent, at).length : 0;
+  const d = t.differs(at);
   const a = best(here);
   const b = best(there);
   const names = (xs: typeof onlyA) => (xs.length ? xs.map((c) => l.root(c)).join(', ') : u.none);
   return (
     <div class="compare">
-      <p>{n ? u.traced(n) : u.tracedNone}</p>
+      <p>{d ? u.differ(d) : u.tracedNone}</p>
+      {n > 0 && <p>{u.traced(n)}</p>}
       <h3>{u.compareTitle(yearOf(at))}</h3>
       <table>
         <thead><tr><td /><th scope="col">{nameOfLine(t)}</th><th scope="col">{nameOfLine(base)}</th></tr></thead>

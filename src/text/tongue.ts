@@ -21,7 +21,7 @@ export interface Ui {
   intervene: string; interveneNow: string; interveneFork: (y: number) => string;
   acts: Record<ActType, Pair>; cannot: Record<ActType, string>;
   original: string; whatIf: (y: number) => string; forkedFrom: (n: string, y: number) => string; current: string; switchTo: string; remove: string; removed: string; noForks: string;
-  compareTitle: (y: number) => string; traced: (n: number) => string; tracedNone: string; strongest: string; onlyHere: string; onlyThere: string;
+  compareTitle: (y: number) => string; traced: (n: number) => string; differ: (n: number) => string; tracedNone: string; strongest: string; onlyHere: string; onlyThere: string;
   newGalaxy: string; seed: string; seedHint: string; random: string; stars: string; civs: string; mood: string; moods: Record<Temper, string>; begin: string; beginNote: string;
   share: string; shared: string; shareFail: string; save: string; open: string; saved: string; badFile: string; oldFile: string;
   menu: string; language: string; languageHint: string; help: string;

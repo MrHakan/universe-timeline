@@ -305,7 +305,7 @@ export const en: Tongue = {
     },
     original: 'Original', whatIf: (y: number) => `What if, ${y}`, forkedFrom: (n: string, y: number) => `Split from ${n} in ${y}`, current: 'You are here', switchTo: 'Go there', remove: 'Delete', removed: 'Timeline deleted',
     noForks: 'Go back to any year, select a civilization or a star, and intervene. History splits there and you can compare what happens.',
-    compareTitle: (y: number) => `By ${y}`, traced: (n: number) => (n === 1 ? 'One later event traces back to it.' : `${n} later events trace back to it.`), tracedNone: 'Nothing has come of it so far.',
+    compareTitle: (y: number) => `By ${y}`, traced: (n: number) => (n === 1 ? 'One later event traces straight back to it.' : `${n.toLocaleString('en-GB')} later events trace straight back to it.`), differ: (n: number) => (n === 1 ? 'One thing has happened that never happened in the original.' : `${n.toLocaleString('en-GB')} things have happened that never happened in the original.`), tracedNone: 'Nothing has come of it so far.',
     strongest: 'Strongest', onlyHere: 'Exist only here', onlyThere: 'Exist only there',
     newGalaxy: 'New galaxy', seed: 'Seed', seedHint: 'The same seed always tells the same story.', random: 'Pick one for me', stars: 'Stars', civs: 'First civilizations', mood: 'Temperament',
     moods: { calm: 'Calm', balanced: 'Balanced', volatile: 'Volatile', chaos: 'Chaos' },
@@ -326,7 +326,7 @@ export const en: Tongue = {
     keys: [['Space', 'Play or pause'], ['← →', 'Ten years back or forward'], ['Shift ← →', 'One year'], ['1 – 4', 'Speed'], ['M', 'Map or core'], ['F', 'Follow events'], ['Esc', 'Close']],
     scrub: 'Time', bandHint: 'Drag to move through time',
     level: 'Level', atWarNow: 'at war', peaceNow: 'at peace', noWars: 'Nobody. For now.', noAllies: 'None',
-    concordNow: 'Concord', livePowers: (n: number) => some(n, 'power'), warsNow: (n: number) => (n ? `${some(n, 'war')} under way` : 'No wars'),
+    concordNow: 'Concord', livePowers: (n: number) => some(n, 'power'), warsNow: (n: number) => (n ? `${some(n, 'war')} under way` : 'no wars'),
     reset: 'Whole galaxy',
   },
 };

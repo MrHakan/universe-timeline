@@ -1,80 +1,94 @@
-# Universe Timeline Simulator
+# Universe Timeline
 
-A self-running galactic civilization simulator in the browser: generate a seeded spiral galaxy, then watch empires expand, trade, ally, rebel and go to war, with a few observer interventions.
+A galaxy that writes its own history. Civilizations settle it, trade, believe, fight, fall apart and return, and every event knows what caused it. Go back to any year, change one thing, and see what becomes of the rest.
 
 [![Live demo](https://img.shields.io/badge/live%20demo-mrhakan.github.io%2Funiverse--timeline-22c55e?style=for-the-badge&logo=githubpages&logoColor=white)](https://mrhakan.github.io/universe-timeline/)
-![JavaScript](https://img.shields.io/badge/javascript-vanilla-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+![TypeScript](https://img.shields.io/badge/typescript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![three.js](https://img.shields.io/badge/three.js-000000?style=for-the-badge&logo=threedotjs&logoColor=white)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge)](LICENSE)
 
-![Universe Timeline Simulator running in year 2251](docs/screenshot.webp)
+![The galaxy in the year 2790, with its history hanging beneath it](docs/galaxy.webp)
 
-## Features
+English and Türkçe. Runs entirely in the browser: no account, no server.
 
-**Universe generation**
+## What you can do
 
-- Seed-based spiral galaxy: 100, 180 or 260 star systems and 6, 10 or 14 starting civilizations
-- Four temperaments (Calm, Balanced, Volatile, Chaos) that tune how aggressive history becomes
-- The same seed and settings always produce the same universe
+**See all of history at once.** Every star is a tile, and its past hangs beneath it, year by year, in the colour of whoever ruled it. The top of the body is the map of the present. Drag along the bands at the bottom and the map drops to that year.
 
-**Core simulation** (month by month)
+**Ask why.** Choose any event and trace its causes. The thread runs through the galaxy from place to place and year to year. Below, a prophet in 2242 leads to a schism in 2443, two holy wars, and 17 systems changing hands in 2783.
 
-- Colonization, population and economic growth, technological progress
-- Diplomacy with relationship drift, alliances, trade routes, border friction and wars
-- System conquest, capital relocation, rebellions and breakaway states, faction collapse
-- Market crashes, epidemics and stellar disasters
-- Historical eras such as the Age of Expansion, Age of Rivalry and Age of War
+![A chain of causes drawn as a thread through the body of history](docs/causes.webp)
 
-**Deep civilization layer** (`expansion.js`)
+**Ask what if.** Go back to any year, choose a civilization or a star, and intervene: grant a golden age, end a ruler, stir a rebellion, make a star flare. History splits there. Both timelines are kept, and you can compare them at any year.
 
-- Leaders with traits and succession, ideologies and state faiths
-- A galactic senate with recorded resolutions, federations and espionage operations
-- Megastructures (Dyson Swarm, Gate Nexus, Ring Habitat, Grand Archive, ...)
-- Precursor sites and artifacts, and a late-game crisis
-- Timeline replay of long-term history
+![Two timelines side by side after one ruler died early](docs/whatif.webp)
 
-**Observer console**
+**Read it as a wall chart.** Each band is a civilization, and its width is its share of all power, in the spirit of the wall charts of world history from the 1930s. Names stretch to fill the band they are printed on. Download it as an image.
 
-- Map overlays: political, economy, population and diplomacy; pan, zoom and click systems
-- Live history log with filters, faction / war / alliance ledgers and statistics
-- Speed controls (1x, 4x, 16x, 64x)
-- Interventions: Prosperity, Technology gift, Forced peace, Diplomatic tension, Rebellion, Disaster
-- Save/load in the browser (`localStorage`) and JSON export/import of the full simulation state
+![The wall chart, with events written into the bands](docs/chart.webp)
 
-## Run locally
+**Share it.** A history is a seed plus a list of what you did to it, so a link holds all of it. Whoever opens the link sees the same galaxy, down to the last ruler.
 
-No build step and no dependencies.
+There are also views for faith, wealth and unrest, a chronicle you can filter and copy as text, dossiers for every civilization and star, a camera that follows events, and saving to a file.
+
+### Keys
+
+| Key | |
+| --- | --- |
+| Space | Play or pause |
+| ← → | Ten years back or forward, with Shift one year |
+| 1 – 4 | 1, 5, 25 or 100 years a second |
+| M | Map or core |
+| F | Follow events |
+
+## How the simulation works
+
+- **States wear out.** A new state starts with a full measure of shared purpose, which size, comfort and time wear down. When it runs low, rulers die without accepted heirs, provinces break away, and great powers shatter into heirs that all claim the whole. This keeps history moving: over a thousand years the galaxy never freezes into one empire.
+- **People remember.** A conquered world keeps feeling that it belongs to its old state for decades. If that state is gone, it may return under the same name.
+- **Everything has a cause.** Wars, collapses, golden ages and faiths carry links to the events that brought them about.
+- **The dice do not depend on order.** Each chance is a function of the seed, the moment and who it concerns, not of a shared sequence. Changing one thing does not reshuffle the luck of everything else, so when two timelines differ, they differ because of causes.
+- **It is exact.** The simulation uses only arithmetic that every browser rounds the same way, so a seed always gives the same history. Any past moment can be rebuilt in about a millisecond.
+
+Version 2 replaced the simulation, so a seed from version 1 now tells a different story. Files saved by version 1 can still be opened: the galaxy is rebuilt from their seed and settings.
+
+## Run it locally
+
+Needs Node.js 22 or newer.
 
 ```bash
 git clone https://github.com/MrHakan/universe-timeline.git
 cd universe-timeline
-python3 -m http.server 8000
+npm install
+npm run dev
 ```
-
-Open <http://localhost:8000>. Opening `index.html` directly also works.
 
 ## Tests
 
-The simulation engine runs headless in Node.js (18+):
-
 ```bash
-node tests/smoke.mjs       # 100-year run: wars, alliances, trade routes, save/restore
-node tests/expansion.mjs   # 250-year run: senate, espionage, leaders, artifacts, crisis
+npm test          # the simulation, timelines, links and texts
+npm run build     # type-check and build into dist/
 ```
 
-CI runs both, plus a syntax check, before every GitHub Pages deployment (`.github/workflows/pages.yml`).
+The simulation tests run whole millennia and check, among other things, that every century has several powers and enough going on, that rewinding gives exactly the recorded state, and that every event can be told in both languages. `tests/browser.mjs` then uses the built site in a real browser:
+
+```bash
+npm i --no-save playwright && npx playwright install chromium
+node tests/browser.mjs
+```
+
+GitHub Actions runs all of it before each deployment to Pages.
 
 ## Project structure
 
-| File | Purpose |
+| Path | Purpose |
 | --- | --- |
-| `engine-core.js` | Universe generation and the monthly simulation (`UTEngine`) |
-| `balance.js` | Seeded balance tuning on top of the core engine |
-| `expansion.js` | Deep civilization layer (leaders, senate, espionage, megastructures, crisis) |
-| `app.js` | Canvas galaxy renderer and main UI |
-| `expansion-ui.js`, `expansion.css` | Panels for the deep civilization layer |
-| `engine.js` | Bootstrap stub; the engine itself lives in `engine-core.js` |
-| `tests/` | Headless Node.js simulation tests |
+| `src/sim/` | Galaxy, names, the simulation (`engine.ts`), and recorded timelines with rewinding and branching (`timeline.ts`) |
+| `src/text/` | Events, eras and interface in English and Turkish |
+| `src/view/` | The 3D body, the map, printed names, camera and the thread of causes |
+| `src/chart/` | The power strip and the wall chart |
+| `src/ui/` | Page, panels and state |
+| `tests/` | Simulation, text and browser tests |
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE). The typefaces, [Anybody](https://github.com/Etcetera-Type-Co/Anybody) and [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans), are under the SIL Open Font License.

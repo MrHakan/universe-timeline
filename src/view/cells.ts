@@ -58,6 +58,40 @@ export const makeCells = (g: Galaxy): Cells => {
       }
       if (out.length > 2) poly = out;
     }
+    // Where three tiles almost meet, stretch each to the point between them, or the map shows cracks.
+    // That point is equally far from all three stars, so every tile makes the same decision.
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[(k - 1 + poly.length) % poly.length]!;
+      if (poly[k]!.e >= 0 || a.e < 0) continue;
+      let m = k;
+      let steps = 0;
+      while (poly[m]!.e < 0 && steps++ < poly.length) m = (m + 1) % poly.length;
+      const b = poly[m]!;
+      if (b.e < 0 || b.e === a.e) continue;
+      const line = (e: number) => {
+        const o = g.stars[e]!;
+        const d = Math.hypot(o.x - s.x, o.z - s.z);
+        return { nx: (o.x - s.x) / d, nz: (o.z - s.z) / d, l: d / 2 - GAP };
+      };
+      const p = line(a.e);
+      const q = line(b.e);
+      const det = p.nx * q.nz - p.nz * q.nx;
+      if (Math.abs(det) < 0.15) continue;
+      const x = (p.l * q.nz - q.l * p.nz) / det;
+      const z = (p.nx * q.l - q.nx * p.l) / det;
+      if (Math.hypot(x, z) > reach * 1.32) continue;
+      // The point has to lie in the direction of the open stretch it is meant to close.
+      const from = poly[k]!;
+      const turn = Math.sign(from.x * poly[(k + 1) % poly.length]!.z - from.z * poly[(k + 1) % poly.length]!.x);
+      if ((from.x * z - from.z * x) * turn < 0 || (x * b.z - z * b.x) * turn < 0) continue;
+      const kept: typeof poly = [];
+      for (let i2 = 0, j = m; i2 < poly.length; i2++, j = (j + 1) % poly.length) {
+        if (j === k) break;
+        kept.push(j === m ? { x, z, e: b.e } : poly[j]!);
+      }
+      poly = kept;
+      k = -1;
+    }
     // Drop corners that landed on top of each other.
     poly = poly.filter((p, k) => {
       const q = poly[(k + 1) % poly.length]!;

@@ -1,5 +1,6 @@
 import { Engine, makeWorld } from './engine';
 import type { Settings, Temper } from './galaxy';
+import { sq } from './rng';
 import { ACTS, cloneState, TPY, type Act, type Ev, type State, type World } from './types';
 
 /** Everything needed to rebuild a history exactly: what the galaxy started as, and what the observer did to it. */
@@ -156,7 +157,7 @@ export class Timeline {
       for (const o of s.live) {
         if (o === id || !this.order.includes(o)) continue;
         const k = s.civs[o]!.capital;
-        const d = (st[k]!.x - st[c.capital]!.x) ** 2 + (st[k]!.z - st[c.capital]!.z) ** 2;
+        const d = sq(st[k]!.x - st[c.capital]!.x) + sq(st[k]!.z - st[c.capital]!.z);
         if (d < best) {
           best = d;
           next = this.order.indexOf(o);
@@ -255,6 +256,22 @@ export class Timeline {
       }
     }
     return [...seen].sort((a, b) => a - b);
+  }
+
+  /** How many things worth telling happened here, up to moment `t`, that never happened in the timeline this one split from. */
+  differs(t: number): number {
+    const base = this.forkOf;
+    if (!base) return 0;
+    // Civilizations are recognised by where and when they were founded, since their numbers may differ.
+    const sign = (x: Timeline, e: Ev) => `${e.t}|${e.kind}|${e.sys}|${e.civs.map((c) => x.now.civs[c]!.key).join()}`;
+    const known = new Set<string>();
+    for (let i = base.after(this.forkAt); i < base.log.length && base.log[i]!.t <= t; i++) known.add(sign(base, base.log[i]!));
+    let n = 0;
+    for (let i = this.after(this.forkAt); i < this.log.length && this.log[i]!.t <= t; i++) {
+      const e = this.log[i]!;
+      if (e.imp >= 2 && e.kind !== 'act' && !known.has(sign(this, e))) n++;
+    }
+    return n;
   }
 
   /**

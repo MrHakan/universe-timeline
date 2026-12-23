@@ -80,6 +80,18 @@ describe('branching', () => {
     expect(traced).toBeGreaterThan(12);
   });
 
+  it('counts only what never happened in the original', () => {
+    const t = make('count', 240);
+    const u = t.intervene(100 * TPY, { type: 'nova', civ: -1, sys: t.stateAt(100 * TPY).civs[t.stateAt(100 * TPY).live[0]!]!.capital });
+    u.advance(240 * TPY);
+    expect(t.differs(t.head)).toBe(0);
+    expect(u.differs(100 * TPY)).toBe(0);
+    const soon = u.differs(130 * TPY);
+    const later = u.differs(240 * TPY);
+    expect(later).toBeGreaterThan(soon);
+    expect(later).toBeLessThan(u.log.length - u.after(100 * TPY));
+  });
+
   it('changes nothing far away until a cause gets there', () => {
     const t = make('ripple', 160, { stars: 260, civs: 14 });
     const at = 60 * TPY;

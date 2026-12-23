@@ -76,7 +76,7 @@ const jobs = [
     await p.getByRole('tab', { name: /Timelines/ }).click();
     assert.equal(await p.locator('.line').count(), 2);
     await p.locator('.latest').click();
-    await p.getByText(/trace back to it|traces back to it/).waitFor();
+    await p.getByText(/things have happened that never happened/).waitFor();
     await p.reload();
     await p.getByRole('tab', { name: /Timelines/ }).click();
     assert.equal(await p.locator('.line').count(), 2);
@@ -97,6 +97,23 @@ const jobs = [
     await p.waitForFunction(() => [...document.querySelectorAll('.node')].filter((x) => x.style.display !== 'none').length > 2);
     await p.keyboard.press('Escape');
     await p.waitForFunction(() => [...document.querySelectorAll('.node')].every((x) => x.style.display === 'none'));
+  }),
+  check('saves to a file, opens it again, and accepts files from version 1', {}, async (p) => {
+    await at(p, 2480, 'file test');
+    await p.getByRole('tab', { name: 'Timelines' }).click();
+    const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Save to file' }).click()]);
+    const saved = await readFile(await file.path());
+    await at(p, 2300, 'something else');
+    await p.reload();
+    await p.getByRole('tab', { name: 'Timelines' }).click();
+    const input = p.locator('.lines input[type=file]');
+    await input.setInputFiles({ name: 'a.json', mimeType: 'application/json', buffer: saved });
+    await p.waitForFunction(() => document.querySelector('.heading .year').textContent === '2480' && /seed=file/.test(location.hash));
+    const old = { version: 1, seed: 'SOL-2200', settings: { systemCount: 100, factionCount: 6, temperament: 'calm' }, systems: [{}], factions: [{}] };
+    await input.setInputFiles({ name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) });
+    await p.waitForFunction(() => /stars=100/.test(location.hash) && /mood=calm/.test(location.hash));
+    await input.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
+    await p.getByText('This is not a timeline file.').waitFor();
   }),
   check('draws the wall chart and saves it', {}, async (p) => {
     await at(p, 2600);

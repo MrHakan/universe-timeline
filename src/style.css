@@ -32,7 +32,9 @@ small { font-size: inherit; }
 .layer { pointer-events: none; overflow: hidden; }
 .layer > div { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; }
 
-.heading { position: absolute; left: 24px; top: 20px; pointer-events: none; max-width: min(46%, 420px); }
+/* Lettering keeps a halo of ground colour, as on any map, so it stays readable over land. */
+.heading { position: absolute; left: 24px; top: 20px; pointer-events: none; max-width: min(46%, 420px); -webkit-text-stroke: 5px var(--ground); paint-order: stroke fill; }
+.heading h1, .heading .status { -webkit-text-stroke-width: 3px; }
 .heading h1 { font: 700 12.5px/1 var(--display); font-stretch: 150%; text-transform: uppercase; letter-spacing: 0.02em; }
 .heading .year { font: 800 clamp(64px, 8.4vw, 124px) / 0.86 var(--display); font-stretch: 75%; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; margin: 12px 0 10px -3px; }
 .heading .era { font-weight: 700; font-size: 21px; line-height: 1.15; text-wrap: balance; }
@@ -57,7 +59,7 @@ small { font-size: inherit; }
 .tip span { color: var(--soft); }
 
 /* labels that float over the galaxy */
-.tick { font: 600 14px/1 var(--display); font-stretch: 75%; color: var(--soft); font-variant-numeric: tabular-nums; }
+.tick { -webkit-text-stroke: 4px var(--ground); paint-order: stroke fill; font: 600 14px/1 var(--display); font-stretch: 75%; color: var(--soft); font-variant-numeric: tabular-nums; }
 .layer .star { font: 500 13px/1 var(--body); color: #10173f; }
 .layer .star.cap { font-weight: 700; font-size: 15px; }
 .layer .star.free { color: var(--soft); }
@@ -215,7 +217,8 @@ article h3, .compare h3 { font: 700 16px/1.2 var(--display); font-stretch: 87.5%
 .mini i { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--signal); }
 .from { margin-top: 8px; font-weight: 500; }
 .compare { margin-top: 10px; }
-.compare > p { color: var(--signal); font-weight: 700; margin-bottom: 12px; }
+.compare > p { color: var(--signal); font-weight: 700; }
+.compare h3 { margin-top: 14px; }
 .compare table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .compare th { text-align: left; font-weight: 400; color: var(--soft); vertical-align: top; }
 .compare td, .compare th { padding: 4px 10px 4px 0; }
@@ -250,8 +253,8 @@ kbd { font: 600 15px/1 var(--display); font-stretch: 87.5%; }
 .sheet.wide { width: min(1120px, calc(100vw - 28px)); background: var(--ground); }
 .sheet.wide .inner { padding: 0; }
 .poster canvas { display: block; width: 100%; height: auto; }
-.bar-top { position: sticky; top: 0; background: var(--deep); padding: 10px 16px; display: flex; }
-.sheet.wide .x { position: sticky; top: 8px; float: right; margin: 8px 12px -52px 0; }
+.bar-top { position: sticky; top: 0; z-index: 2; background: var(--deep); padding: 10px 16px; display: flex; }
+.sheet.wide .x { position: sticky; top: 10px; z-index: 3; display: block; width: 40px; height: 40px; margin: 0 12px -40px auto; }
 
 .toast { position: fixed; left: 50%; top: 20px; translate: -50% 0; max-width: calc(100vw - 32px); background: var(--paper); color: var(--deeper); font-weight: 700; padding: 11px 19px 12px; z-index: 20; animation: toast 4.6s both; pointer-events: none; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-12px); } 5%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; visibility: hidden; } }

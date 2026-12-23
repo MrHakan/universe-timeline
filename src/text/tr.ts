@@ -335,7 +335,7 @@ export const tr: Tongue = {
     },
     original: 'Asıl çizgi', whatIf: (y) => `Ya öyle olmasaydı, ${y}`, forkedFrom: (n, y) => `${yearLoc(y)} ayrıldı: ${n}`, current: 'Buradasın', switchTo: 'Oraya git', remove: 'Sil', removed: 'Zaman çizgisi silindi',
     noForks: 'Herhangi bir yıla dön, bir uygarlık ya da yıldız seç ve müdahale et. Tarih orada ikiye ayrılır, sonucu karşılaştırabilirsin.',
-    compareTitle: (y) => `${y} yılına gelindiğinde`, traced: (n) => `Sonraki ${n} olayın izi buna çıkıyor.`, tracedNone: 'Şimdiye kadar bir sonucu olmadı.',
+    compareTitle: (y) => `${y} yılına gelindiğinde`, traced: (n) => `Sonraki ${n.toLocaleString('tr-TR')} olayın izi doğrudan buna çıkıyor.`, differ: (n) => `Asıl çizgide hiç yaşanmamış ${n.toLocaleString('tr-TR')} olay yaşandı.`, tracedNone: 'Şimdiye kadar bir sonucu olmadı.',
     strongest: 'En güçlü', onlyHere: 'Yalnızca burada var', onlyThere: 'Yalnızca orada var',
     newGalaxy: 'Yeni galaksi', seed: 'Tohum', seedHint: 'Aynı tohum her zaman aynı hikâyeyi anlatır.', random: 'Benim için seç', stars: 'Yıldız', civs: 'İlk uygarlıklar', mood: 'Mizaç',
     moods: { calm: 'Sakin', balanced: 'Dengeli', volatile: 'Çalkantılı', chaos: 'Kaos' },
@@ -356,7 +356,7 @@ export const tr: Tongue = {
     keys: [['Boşluk', 'Oynat ya da duraklat'], ['← →', 'On yıl geri ya da ileri'], ['Shift ← →', 'Bir yıl'], ['1 – 4', 'Hız'], ['M', 'Harita ya da gövde'], ['F', 'Olayları izle'], ['Esc', 'Kapat']],
     scrub: 'Zaman', bandHint: 'Zamanda gezinmek için sürükle',
     level: 'Düzey', atWarNow: 'savaşta', peaceNow: 'barışta', noWars: 'Kimseyle. Şimdilik.', noAllies: 'Yok',
-    concordNow: 'Mutabakat', livePowers: (n) => `${n} güç`, warsNow: (n) => (n ? `${n} savaş sürüyor` : 'Savaş yok'),
+    concordNow: 'Mutabakat', livePowers: (n) => `${n} güç`, warsNow: (n) => (n ? `${n} savaş sürüyor` : 'savaş yok'),
     reset: 'Bütün galaksi',
   },
 };

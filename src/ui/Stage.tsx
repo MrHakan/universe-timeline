@@ -33,7 +33,7 @@ export const openStage = (at: number): void => {
 const room = (): void => {
   const w = galaxy?.width ?? 0;
   const side = view.value === 'core' || tracing.value >= 0 || opening.value;
-  galaxy?.setInsets({ left: w > 900 ? (side ? 250 : 130) : w > 600 ? 0 : 56, right: w > 900 && side ? 20 : 0, top: w > 600 ? 0 : 34, bottom: 0 });
+  galaxy?.setInsets({ left: w > 900 ? (side ? 250 : 130) : w > 600 ? 90 : 56, right: w > 900 && side ? 20 : 0, top: w > 900 ? 0 : w > 600 ? 40 : 34, bottom: 0 });
 };
 export const makeRoom = room;
 

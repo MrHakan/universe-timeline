@@ -1,6 +1,6 @@
 import { makeGalaxy, type Galaxy, type Settings, type Temper } from './galaxy';
 import { LANGUAGES, makeName, type NameKind } from './names';
-import { clamp, hash, hashText, roll } from './rng';
+import { clamp, hash, hashText, roll, sq } from './rng';
 import {
   BLIGHTS, cloneState, GOVS, relKey, TPY, TRAITS, WORKS, YEAR0,
   type Act, type Blight, type BlightType, type Civ, type EraType, type Ethos, type Ev, type EventKind, type Gov, type Grounds,
@@ -200,7 +200,7 @@ export class Engine {
       for (let i = 0; i < n; i++) {
         if (homes.includes(i) || st[i]!.site) continue;
         let far = 60;
-        for (const h of homes) far = Math.min(far, Math.sqrt((st[h]!.x - st[i]!.x) ** 2 + (st[h]!.z - st[i]!.z) ** 2));
+        for (const h of homes) far = Math.min(far, Math.sqrt(sq(st[h]!.x - st[i]!.x) + sq(st[h]!.z - st[i]!.z)));
         const v = far * (0.4 + st[i]!.hab) * (0.75 + 0.5 * roll(this.seed, 0, 900, i, k));
         if (v > score) {
           score = v;
@@ -750,7 +750,7 @@ export class Engine {
       for (const i of own) {
         if (seats.includes(i)) continue;
         let far = 1e9;
-        for (const k of seats) far = Math.min(far, (this.g.stars[k]!.x - this.g.stars[i]!.x) ** 2 + (this.g.stars[k]!.z - this.g.stars[i]!.z) ** 2);
+        for (const k of seats) far = Math.min(far, sq(this.g.stars[k]!.x - this.g.stars[i]!.x) + sq(this.g.stars[k]!.z - this.g.stars[i]!.z));
         const x = Math.sqrt(far) * (20 + s.dev[i]!);
         if (x > v) {
           v = x;
@@ -864,7 +864,7 @@ export class Engine {
     if (type === 'gate') {
       let v = 0;
       for (const i of own) {
-        const d = Math.sqrt((st[i]!.x - st[sys]!.x) ** 2 + (st[i]!.z - st[sys]!.z) ** 2) * (0.5 + s.dev[i]! * 0.01);
+        const d = Math.sqrt(sq(st[i]!.x - st[sys]!.x) + sq(st[i]!.z - st[sys]!.z)) * (0.5 + s.dev[i]! * 0.01);
         if (d > v && !this.lanes[sys]!.includes(i) && i !== sys) {
           v = d;
           to = i;
@@ -1123,7 +1123,8 @@ export class Engine {
     const x = flip ? b : a;
     const y = flip ? a : b;
     const what = u < 0.2 ? 'spies' : u < 0.4 ? 'clash' : u < 0.55 ? 'traders' : u < 0.7 ? 'sabotage' : u < 0.82 ? 'insult' : u < 0.93 ? 'refugees' : 'murder';
-    const sys = what === 'murder' || what === 'insult' ? y.capital : Math.max(this.borderStar(x.id, y.id), -1);
+    const edge = this.borderStar(x.id, y.id);
+    const sys = what === 'murder' || what === 'insult' || edge < 0 ? y.capital : edge;
     const e = this.emit('incident', what === 'murder' ? 3 : 2, sys, [x.id, y.id], [r.treaty >= 0 && r.grudge > 15 ? r.treaty : r.inc], { what, ruler: y.ruler.name });
     r.att -= what === 'murder' ? 45 : 17;
     r.grudge = Math.min(85, r.grudge + (what === 'murder' ? 28 : 6));
@@ -1540,7 +1541,7 @@ export class Engine {
       let d = -1;
       for (let i = 0; i < this.n; i++)
         if (s.faith[i] === f && s.owner[i]! >= 0 && this.civ(s.owner[i]!).origin !== 'blight') {
-          const x = ((this.g.stars[i]!.x - this.g.stars[home]!.x) ** 2 + (this.g.stars[i]!.z - this.g.stars[home]!.z) ** 2) * (0.6 + 0.8 * this.roll(D.Schism, f, i));
+          const x = (sq(this.g.stars[i]!.x - this.g.stars[home]!.x) + sq(this.g.stars[i]!.z - this.g.stars[home]!.z)) * (0.6 + 0.8 * this.roll(D.Schism, f, i));
           if (x > d) {
             d = x;
             seat = i;

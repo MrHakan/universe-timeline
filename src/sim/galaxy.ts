@@ -1,4 +1,4 @@
-import { clamp, cos, hash, Rng, sin } from './rng';
+import { clamp, cos, hash, Rng, sin, sq } from './rng';
 
 export type Temper = 'calm' | 'balanced' | 'volatile' | 'chaos';
 export interface Settings {
@@ -92,7 +92,7 @@ export const makeGalaxy = (seed: number, count: number): Galaxy => {
 const makeLanes = (s: Star[]): number[][] => {
   const n = s.length;
   const lanes: number[][] = s.map(() => []);
-  const d2 = (a: number, b: number) => (s[a]!.x - s[b]!.x) ** 2 + (s[a]!.z - s[b]!.z) ** 2;
+  const d2 = (a: number, b: number) => sq(s[a]!.x - s[b]!.x) + sq(s[a]!.z - s[b]!.z);
   const group = s.map((_, i) => i);
   const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i]!)));
   const join = (a: number, b: number) => {
@@ -109,7 +109,7 @@ const makeLanes = (s: Star[]): number[][] => {
       const mz = (s[a]!.z + s[b]!.z) / 2;
       let clear = true;
       for (let c = 0; c < n && clear; c++)
-        if (c !== a && c !== b && (s[c]!.x - mx) ** 2 + (s[c]!.z - mz) ** 2 < d / 4 - 1e-6) clear = false;
+        if (c !== a && c !== b && sq(s[c]!.x - mx) + sq(s[c]!.z - mz) < d / 4 - 1e-6) clear = false;
       if (clear) join(a, b);
     }
   // Bridge whatever is still cut off by the shortest possible lane.

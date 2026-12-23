@@ -635,7 +635,8 @@ export class GalaxyView {
       }
       d.style.display = '';
       d.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
-      const free = boxes.every((q) => Math.abs(q.y - p.y) > 34 || Math.abs(q.x - p.x) > 250) && this.threadText.length === need;
+      // On a phone the list below says it all; the picture only needs the thread.
+      const free = this.w > 600 && boxes.every((q) => Math.abs(q.y - p.y) > 46 || Math.abs(q.x - p.x) > 262) && this.threadText.length === need;
       const left = p.x > this.w - this.insets.right - 250;
       d.classList.toggle('left', left);
       d.classList.toggle('bare', !free);
@@ -738,7 +739,7 @@ export class GalaxyView {
     this.view = 'core';
     this.preset('core', 0);
     this.fly = null;
-    this.go({ x: c.x * 0.8, y: c.y, z: c.z * 0.8, polar: 1.2, az, dist: Math.max(210, this.distFor(Math.hypot(size.x, size.z) + 150, size.y + 90)) }, ms);
+    this.go({ x: c.x * 0.8, y: c.y, z: c.z * 0.8, polar: 1.2, az, dist: Math.max(190, this.distFor(Math.hypot(size.x, size.z) + 105, size.y + 64)) }, ms);
   }
 
   private now(): Pose {
@@ -954,7 +955,7 @@ export class GalaxyView {
   private drawStarNames(o: Shown, px: number): void {
     let used = 0;
     const st = this.world!.galaxy.stars;
-    const level = this.ghost > 0.5 || o.overlay === 'faith' ? 0 : px < 0.085 ? 2 : px < 0.2 ? 1 : 0;
+    const level = this.ghost > 0.5 || o.overlay === 'faith' ? 0 : px < 0.125 ? 2 : px < 0.2 ? 1 : 0;
     const polar = this.controls.getPolarAngle();
     const put = (i: number, cap: boolean) => {
       const s = st[i]!;
@@ -973,7 +974,7 @@ export class GalaxyView {
       const text = o.state.name[i] || s.code;
       if (d.textContent !== text) d.textContent = text;
       d.style.display = '';
-      d.style.transform = `translate(${p.x.toFixed(1)}px,${(p.y + (cap ? 9 : 5)).toFixed(1)}px) translate(-50%,0)`;
+      d.style.transform = `translate(${p.x.toFixed(1)}px,${(p.y + 3 + (cap ? Math.max(5.5, 2.5 / px) * 0.92 : Math.max(1.3, 0.8 / px) * 0.6)).toFixed(1)}px) translate(-50%,0)`;
     };
     if (polar < 1.15 && level) {
       const caps = new Set(o.state.live.map((c) => o.state.civs[c]!.capital));

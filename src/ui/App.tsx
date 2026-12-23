@@ -26,6 +26,9 @@ export function App(): JSX.Element {
   const said = toast.value;
   useEffect(() => {
     window.addEventListener('keydown', onKey);
+    // Another link pasted into the same tab only changes the hash.
+    const other = () => location.reload();
+    window.addEventListener('hashchange', other);
     void document.fonts.ready.then(lettersReady);
     const stops = [
       effect(() => {
@@ -66,6 +69,7 @@ export function App(): JSX.Element {
     ];
     return () => {
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('hashchange', other);
       stops.forEach((f) => f());
     };
   }, []);

@@ -78,3 +78,5 @@ export const sin = (x: number): number => {
 export const cos = (x: number): number => sin(x + 1.5707963267948966);
 
 export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+/** Squared by multiplying: raising to a power is not guaranteed to round the same way everywhere. */
+export const sq = (v: number): number => v * v;
