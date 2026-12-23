@@ -26,15 +26,21 @@ await new Promise((f) => server.once('listening', f));
 const base = `http://localhost:${server.address().port}/universe-timeline/`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
-const check = async (name, options, run) => {
+// Every page draws in 3D without a graphics card here, so only a couple run at a time.
+const check = (name, options, run) => async () => {
   const context = await browser.newContext({ locale: 'en-GB', viewport: { width: 1280, height: 800 }, ...options });
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   page.on('response', (r) => r.status() >= 400 && problems.push(`${r.status()} ${r.url()}`));
-  page.setDefaultTimeout(12000);
-  await run(page, context);
+  page.setDefaultTimeout(30000);
+  try {
+    await run(page, context);
+  } catch (e) {
+    const seen = await page.evaluate(() => ({ url: location.href, year: document.querySelector('.heading .year')?.textContent, text: document.body.innerText.slice(0, 160) })).catch(() => null);
+    throw new Error(`${name}: ${e.message}\nseen: ${JSON.stringify(seen)}\nproblems: ${JSON.stringify(problems)}`, { cause: e });
+  }
   assert.deepEqual(problems, [], name);
   await context.close();
   console.log('ok', name);
@@ -135,7 +141,11 @@ const jobs = [
     assert.equal(await p.getByRole('button', { name: 'Skip to now' }).count(), 0);
   }),
 ];
-const results = await Promise.allSettled(jobs);
+const results = [];
+const next = async () => {
+  for (let job = jobs.shift(); job; job = jobs.shift()) results.push(...(await Promise.allSettled([job()])));
+};
+await Promise.all([next(), next()]);
 await browser.close();
 server.close();
 const failed = results.filter((r) => r.status === 'rejected');
