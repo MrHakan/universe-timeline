@@ -138,7 +138,7 @@ function Cursor(): JSX.Element {
   return (
     <>
       <div class="ahead" style={{ left: `${frac * 100}%` }} />
-      <div class="cursor" style={{ left: `${frac * 100}%` }}>
+      <div class="cursor" style={{ left: `min(100% - 1.5px, ${frac * 100}%)` }}>
         <span style={{ translate: `${edge}px 0` }}>{yearOf(tick.value)}</span>
       </div>
     </>

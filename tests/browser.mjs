@@ -135,6 +135,15 @@ const jobs = [
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.equal(await p.evaluate(() => document.documentElement.lang), 'tr');
   }),
+  check('keeps every control in reach on laptops', { locale: 'tr-TR', viewport: { width: 1366, height: 768 } }, async (p) => {
+    await at(p, 2600);
+    for (const width of [1366, 1280, 1024]) {
+      await p.setViewportSize({ width, height: 768 });
+      const [bar, last] = [await p.locator('.toolbar').boundingBox(), await p.getByRole('button', { name: 'Duvar haritası' }).boundingBox()];
+      assert.ok(last.x >= bar.x && last.x + last.width <= bar.x + bar.width + 1, `the wall chart button is cut off at ${width}`);
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `sideways scrolling at ${width}`);
+    }
+  }),
   check('respects reduced motion', { reducedMotion: 'reduce' }, async (p) => {
     await p.goto(base);
     await p.waitForFunction(() => document.querySelector('.heading .year').textContent === '2800');
