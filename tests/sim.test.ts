@@ -66,7 +66,18 @@ describe('branching', () => {
     expect(u.log.slice(0, n)).toEqual(t.log.slice(0, n));
     expect(u.log[u.forkEvent]!.kind).toBe('act');
     expect(print(u.now)).not.toBe(before);
-    expect(u.aftermath(u.forkEvent).length).toBeGreaterThan(3);
+  });
+
+  it('traces later events back to what the observer did', () => {
+    let traced = 0;
+    for (const seed of ['a', 'b', 'c']) {
+      const t = make(seed, 200);
+      const u = t.intervene(100 * TPY, { type: 'revolt', civ: t.stateAt(100 * TPY).live[1]!, sys: -1 });
+      u.advance(300 * TPY);
+      traced += u.aftermath(u.forkEvent).length;
+      for (const id of u.aftermath(u.forkEvent)) expect(u.log[id]!.t).toBeGreaterThanOrEqual(u.log[u.forkEvent]!.t);
+    }
+    expect(traced).toBeGreaterThan(12);
   });
 
   it('changes nothing far away until a cause gets there', () => {

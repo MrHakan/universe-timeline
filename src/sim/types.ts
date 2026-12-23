@@ -66,6 +66,7 @@ export interface Civ {
   fame: number;
   faith: number;
   golden: number;
+  goldenEv: number;
   woe: Mark;
   boon: Mark;
   /** Event that made it the leading power, or -1. */

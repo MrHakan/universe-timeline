@@ -273,7 +273,7 @@ export class Engine {
       born: s.t, died: -1, origin, parent: o.parent, bornEvent: NOWHERE, capital, ethos,
       ruler: { name: '', trait: 'visionary', born: 0, since: s.t },
       tech: o.from ? o.from.tech : 1, money: 25, fleet: 10, stab: 62, vigor: 1, weary: 0, fame: 10,
-      faith: s.faith[capital]!, golden: 0, woe: { e: NOWHERE, w: 0 }, boon: { e: NOWHERE, w: 0 }, rise: NOWHERE, allies: [],
+      faith: s.faith[capital]!, golden: 0, goldenEv: NOWHERE, woe: { e: NOWHERE, w: 0 }, boon: { e: NOWHERE, w: 0 }, rise: NOWHERE, allies: [],
       size: sys.length, dev: 0, pop: 0, unrest: 0, over: 0, power: 0, share: 0, peak: sys.length,
     };
     c.ruler = this.makeRuler(c, 1);
@@ -531,8 +531,8 @@ export class Engine {
       c.vigor = clamp(c.vigor - wear + (c.ruler.trait === 'reformer' ? 0.0013 : 0) + (c.ruler.trait === 'visionary' ? 0.0004 : 0), 0, 1);
       c.weary = Math.max(0, c.weary - (wars ? 0 : 0.42));
       c.fame = Math.max(0, c.fame - 0.03);
-      c.woe.w *= 0.9925;
-      c.boon.w *= 0.9925;
+      c.woe.w *= 0.9955;
+      c.boon.w *= 0.9955;
       const cap = 9 + 1.7 * c.tech + GOV_CAP[c.gov];
       let t = 41 + 31 * c.vigor + r.stab + (c.golden > s.t ? 12 : 0) + Math.min(9, c.fame * 0.06);
       t -= c.weary * 0.36 + Math.max(0, c.size - cap) * 0.62 + (c.unrest - 14) * 0.3 + (c.money < 0 ? 12 : 0);
@@ -657,12 +657,13 @@ export class Engine {
       this.secessions(c);
       // Good times
       if (c.golden && c.golden <= s.t) {
-        this.emit('goldenEnd', 1, c.capital, [id], [], {});
+        this.emit('goldenEnd', 1, c.capital, [id], [c.goldenEv], {});
         c.golden = 0;
       }
       if (!c.golden && c.stab > 68 && c.money > 70 && c.weary < 12 && c.size >= 4 && age > 30 && this.roll(D.Golden, c.key) < 0.016) {
         c.golden = s.t + TPY * (24 + Math.floor(26 * this.roll(D.GoldenLen, c.key)));
         const e = this.emit('golden', 3, c.capital, [id], this.blame(c.boon), { ruler: c.ruler.name });
+        c.goldenEv = e;
         this.boon(c, e, 30);
         c.fame += 25;
       }
@@ -935,7 +936,7 @@ export class Engine {
     s.unrest[i] = 10;
     s.faith[i] = c.faith;
     const n = c.size + 1;
-    const e = this.emit('spread', n === 2 ? 2 : again ? 1 : n % 10 === 0 ? 1 : 0, i, [c.id], [], { n, again: again ? 1 : 0 });
+    const e = this.emit('spread', n === 2 ? 2 : again ? 1 : n % 10 === 0 ? 1 : 0, i, [c.id], n % 10 === 0 ? this.blame(c.boon, 20) : [], { n, again: again ? 1 : 0 });
     s.took[i] = e;
     c.size = n;
   }
@@ -1699,7 +1700,7 @@ export class Engine {
     s.civs.push({
       id, key, root: type, form: 0, gov: 'host', lang: 0, ink: -1, born: s.t, died: -1, origin: 'blight', parent: -1, bornEvent: s.nextEvent, capital: seat,
       ethos: { war: 1, trade: -1, zeal: 0, open: -1, learn: 0 }, ruler: { name: '', trait: 'ruthless', born: 0, since: s.t },
-      tech: 1, money: 0, fleet: 0, stab: 100, vigor: 1, weary: 0, fame: 0, faith: -1, golden: 0, woe: { e: -1, w: 0 }, boon: { e: -1, w: 0 }, rise: -1, allies: [],
+      tech: 1, money: 0, fleet: 0, stab: 100, vigor: 1, weary: 0, fame: 0, faith: -1, golden: 0, goldenEv: -1, woe: { e: -1, w: 0 }, boon: { e: -1, w: 0 }, rise: -1, allies: [],
       size: 0, dev: 0, pop: 0, unrest: 0, over: 0, power: 0, share: 0, peak: 0,
     });
     const host = s.owner[seat]!;
@@ -2013,6 +2014,7 @@ export class Engine {
     switch (a.type) {
       case 'golden':
         c!.golden = s.t + TPY * 40;
+        c!.goldenEv = e;
         c!.stab = Math.min(100, c!.stab + 22);
         c!.vigor = clamp(c!.vigor + 0.35, 0, 1);
         c!.money += 90;
